@@ -88,6 +88,7 @@ async function eseriEsle(eserId, tip, tmdbId) {
   } else {
     const { data: e } = await sb.from('eserler').select('yerli,yapi').eq('id', eserId).single();
     const yapi = tip == 'tv' ? 'dizi' : e.yapi == 'tekil' ? 'tekil' : 'film';
+    if (e.yerli) a.baslik = gosterimAdi(d, true);
     hataVarsa(await sb.from('eserler').update({ ...a, yapi, yerli: e.yerli ?? yerli, eslesme: 'elle', eslesme_guveni: 1 }).eq('id', eserId), 'Eser güncellenemedi');
     hataVarsa(await sb.from('sezonlar').delete().eq('eser_id', eserId), 'Eski sezonlar');
   }
@@ -255,7 +256,7 @@ async function izlenenler() {
     const tarih = d.release_date || d.first_air_date || '';
     const satir = {
       eser_id: e?.id ?? null, tmdb_tip: tip, tmdb_id: tmdbId, kategori_id: e?.kategori_id ?? katId(tip == 'tv' ? 'dizi' : 'film'),
-      baslik: gosterimAdi(d), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name, yil: tarih ? +tarih.slice(0, 4) : null,
+      baslik: gosterimAdi(d, e?.yerli), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name, yil: tarih ? +tarih.slice(0, 4) : null,
       poster_yolu: d.poster_path, yerli: e?.yerli ?? (ulkeler.length ? ulkeler.includes('TR') : null),
       turler: (d.genres || []).map(g => g.name), orijinal_dil: d.original_language || null, kaynak,
     };
