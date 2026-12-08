@@ -1,0 +1,330 @@
+import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, rozetler, posterHtml, DIL, ULKE, dilAdi } from './ortak.js';
+
+const SAYFA = 60;
+const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil';
+const TURLER = ['Aksiyon', 'Macera', 'Animasyon', 'Komedi', 'Suç', 'Belgesel', 'Dram', 'Aile', 'Fantastik', 'Tarih', 'Korku', 'Gizem', 'Romantik', 'Bilim-Kurgu', 'Gerilim', 'Savaş'];
+const SEKMELER = [['arsiv', 'Arşiv'], ['izl', "Archviess'in İzledikleri"], ['tg', 'Telegram']];
+
+let KAT = [];           // kategoriler
+let ADMIN = false;
+const durum = JSON.parse(sessionStorage.getItem('liste') || 'null') || { sekme: 'arsiv', kat: null, yerli: null, sira: 'ad', q: '', f: {}, gorunum: localStorage.getItem('gorunum') || 'grid' };
+let sayfa = 0, bitti = false, yukleniyor = false, istekNo = 0;
+
+const ust = ustCubuk();
+const ana = document.createElement('div');
+document.body.append(ana);
+
+// ─── Yardımcılar ───
+const katAdi = id => KAT.find(k => k.id == id)?.ad || '';
+const puanYazi = e => e.imdb_puan ? `★ ${e.imdb_puan}` : e.tmdb_puan ? `★ ${e.tmdb_puan}` : '';
+const yilYazi = e => e.yil ? (e.yil_bitis && e.yil_bitis != e.yil ? `${e.yil}–${e.yil_bitis}` : e.yapi == 'dizi' && !e.yil_bitis ? `${e.yil}–` : e.yil) : '';
+function kaydet() { sessionStorage.setItem('liste', JSON.stringify(durum)); }
+
+function kart(e, { izlendi = false, gitti = false } = {}) {
+  const dil = e.orijinal_dil && e.orijinal_dil != 'tr' ? dilAdi(e.orijinal_dil) : '';
+  const alt = [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, katAdi(e.kategori_id)].filter(Boolean).join(' · ');
+  return `<a class="it${izlendi ? ' w' : ''}${gitti ? ' gone' : ''}" href="#/eser/${e.id}">
+    <div class="po">${posterHtml(e)}${durum.sekme == 'tg' ? rozetler([], true) : rozetler(e.konumlar)}</div>
+    <div class="x"><div class="t">${esc(e.baslik)}</div><div class="m">${esc(alt)}</div></div></a>`;
+}
+
+// ─── Sorgu ───
+function filtreUygula(q, tablo) {
+  const f = durum.f;
+  if (durum.kat) q = q.eq('kategori_id', durum.kat);
+  if (durum.yerli !== null) q = q.eq('yerli', durum.yerli);
+  if (durum.q) q = tablo == 'eserler' ? q.ilike('arama', `%${sade(durum.q)}%`) : q.or(`baslik.ilike.%${durum.q.replace(/[,()]/g, ' ')}%,ozgun_baslik.ilike.%${durum.q.replace(/[,()]/g, ' ')}%`);
+  if (f.pmin) q = q.or(`imdb_puan.gte.${f.pmin},and(imdb_puan.is.null,tmdb_puan.gte.${f.pmin})`);
+  if (f.pmax) q = q.or(`imdb_puan.lte.${f.pmax},and(imdb_puan.is.null,tmdb_puan.lte.${f.pmax})`);
+  if (f.ymin) q = q.gte('yil', f.ymin);
+  if (f.ymax) q = q.lte('yil', f.ymax);
+  if (f.tur) q = q.contains('turler', [f.tur]);
+  if (f.dil) q = q.eq('orijinal_dil', f.dil);
+  if (f.konum && tablo == 'eserler') q = q.contains('konumlar', [f.konum]);
+  return q;
+}
+function sirala(q) {
+  switch (durum.sira) {
+    case 'yilyeni': return q.order('yil', { ascending: false, nullsFirst: false }).order('baslik');
+    case 'yileski': return q.order('yil', { ascending: true, nullsFirst: false }).order('baslik');
+    case 'puan': return q.order('imdb_puan', { ascending: false, nullsFirst: false }).order('tmdb_puan', { ascending: false, nullsFirst: false });
+    case 'yeni': return q.order(durum.sekme == 'izl' ? 'olusturma' : 'eklenme', { ascending: false });
+    default: return q.order('baslik');
+  }
+}
+async function sayfaGetir(n) {
+  const bas = n * SAYFA, son = bas + SAYFA - 1;
+  if (durum.sekme == 'izl') {
+    let q = sb.from('izlenenler').select('id,eser_id,baslik,ozgun_baslik,yil,poster_yolu,imdb_puan,yerli,kategori_id,turler,orijinal_dil,eserler(id,konumlar,arsivde,poster_yolu,tmdb_puan,yil_bitis,yapi)', { count: n == 0 ? 'exact' : undefined });
+    q = sirala(filtreUygula(q, 'izlenenler')).range(bas, son);
+    const { data, count, error } = await q;
+    if (error) throw error;
+    return { count, html: data.map(i => {
+      const e = { ...(i.eserler || {}), ...i, id: i.eserler?.id, poster_yolu: i.poster_yolu || i.eserler?.poster_yolu, tmdb_puan: i.eserler?.tmdb_puan };
+      const gitti = !i.eserler || !i.eserler.arsivde;
+      return e.id ? kart(e, { izlendi: true, gitti }) : kart({ ...e, id: 'i' + i.id }, { izlendi: true, gitti: true });
+    }).join('') };
+  }
+  let q = sb.from('eserler').select(LISTE_ALANLAR + ',izlenenler(id)', { count: n == 0 ? 'exact' : undefined });
+  q = q.eq(durum.sekme == 'tg' ? 'telegramda' : 'arsivde', true);
+  q = sirala(filtreUygula(q, 'eserler')).range(bas, son);
+  const { data, count, error } = await q;
+  if (error) throw error;
+  return { count, html: data.map(e => kart(e, { izlendi: e.izlenenler?.length > 0 })).join('') };
+}
+
+// ─── Liste ekranı ───
+function listeIskelet() {
+  const katlar = KAT.filter(k => durum.sekme == 'arsiv' ? k.arsivde : durum.sekme == 'tg' ? k.telegramda : k.izlenebilir);
+  const nf = Object.values(durum.f).filter(Boolean).length;
+  ana.innerHTML = `
+    <nav class="tabs">${SEKMELER.map(([k, a]) => `<button class="tab${durum.sekme == k ? ' on' : ''}" data-sekme="${k}">${a} <small class="sk-${k}"></small></button>`).join('')}
+      <button class="tab" data-git="#/istatistik">İstatistik</button></nav>
+    <div class="chips">${katlar.map(k => `<button class="chip${durum.kat == k.id ? ' on' : ''}" data-kat="${k.id}">${esc(k.ad)}</button>`).join('')}
+      <span class="sep"></span><button class="chip${durum.yerli === true ? ' on' : ''}" data-yerli="1">Yerli</button><button class="chip${durum.yerli === false ? ' on' : ''}" data-yerli="0">Yabancı</button></div>
+    <div class="tb"><span>Sırala</span><select class="srt">
+      <option value="ad">Alfabetik (A-Z)</option><option value="yilyeni">Yıl (yeniden eskiye)</option><option value="yileski">Yıl (eskiden yeniye)</option>
+      <option value="puan">IMDb puanı (yüksek önce)</option><option value="yeni">Eklenme (yeni önce)</option></select>
+      <span class="bosluk"></span>
+      <button class="btn g ib vb${durum.gorunum == 'grid' ? ' on' : ''}" data-v="grid" title="Poster">▦</button>
+      <button class="btn g ib vb${durum.gorunum == 'list' ? ' on' : ''}" data-v="list" title="Liste">☰</button>
+      <button class="btn g flt">Filtre${nf ? ` (${nf})` : ''}</button></div>
+    <main><div class="sayac"></div><div class="grid${durum.gorunum == 'list' ? ' list' : ''}"></div><div class="son"></div></main>`;
+  $('.srt', ana).value = durum.sira;
+  sekmeSayilari();
+  yenile();
+}
+async function sekmeSayilari() {
+  const say = async (t, s) => { const { count } = await (t == 'izlenenler' ? sb.from(t).select('id', { count: 'exact', head: true }) : sb.from(t).select('id', { count: 'exact', head: true }).eq(s, true)); return count; };
+  const [a, i, t] = await Promise.all([say('eserler', 'arsivde'), say('izlenenler'), say('eserler', 'telegramda')]);
+  const yaz = (k, n) => { const el = $(`.sk-${k}`); if (el) el.textContent = n ? sayi(n) : ''; };
+  yaz('arsiv', a); yaz('izl', i); yaz('tg', t);
+}
+async function yenile() {
+  sayfa = 0; bitti = false;
+  const no = ++istekNo;
+  $('.grid', ana).innerHTML = ''; $('.son', ana).textContent = 'Yükleniyor…';
+  try {
+    const { count, html } = await sayfaGetir(0);
+    if (no != istekNo) return;
+    $('.sayac', ana).textContent = `${sayi(count)} içerik` + (Object.values(durum.f).some(Boolean) || durum.q ? ' · filtre uygulandı' : '');
+    $('.grid', ana).innerHTML = html || '';
+    bitti = (count ?? 0) <= SAYFA;
+    $('.son', ana).textContent = !count ? 'Bu seçimle içerik yok.' : bitti ? '' : '';
+    gozlemle();
+  } catch (e) { $('.son', ana).textContent = 'Liste yüklenemedi: ' + e.message; }
+}
+async function devam() {
+  if (bitti || yukleniyor) return;
+  yukleniyor = true; const no = istekNo;
+  try {
+    const { html } = await sayfaGetir(++sayfa);
+    if (no != istekNo) return;
+    if (!html) bitti = true; else $('.grid', ana).insertAdjacentHTML('beforeend', html);
+    if (html.split('class="it').length - 1 < SAYFA) bitti = true;
+  } finally { yukleniyor = false; }
+}
+let gozlemci;
+function gozlemle() {
+  gozlemci?.disconnect();
+  gozlemci = new IntersectionObserver(es => { if (es[0].isIntersecting) devam(); }, { rootMargin: '800px' });
+  gozlemci.observe($('.son', ana));
+}
+
+ana.addEventListener('click', e => {
+  const s = e.target.closest('[data-sekme]');
+  if (s) { durum.sekme = s.dataset.sekme; const k = KAT.find(x => x.id == durum.kat); if (k && !(durum.sekme == 'arsiv' ? k.arsivde : durum.sekme == 'tg' ? k.telegramda : k.izlenebilir)) durum.kat = null; kaydet(); listeIskelet(); return; }
+  const g = e.target.closest('[data-git]'); if (g) { location.hash = g.dataset.git; return; }
+  const k = e.target.closest('[data-kat]');
+  if (k) { durum.kat = durum.kat == k.dataset.kat ? null : +k.dataset.kat; $$('[data-kat]', ana).forEach(x => x.classList.toggle('on', x.dataset.kat == durum.kat)); kaydet(); yenile(); return; }
+  const y = e.target.closest('[data-yerli]');
+  if (y) { const v = y.dataset.yerli == '1'; durum.yerli = durum.yerli === v ? null : v; $$('[data-yerli]', ana).forEach(x => x.classList.toggle('on', durum.yerli === (x.dataset.yerli == '1'))); kaydet(); yenile(); return; }
+  const v = e.target.closest('.vb');
+  if (v) { durum.gorunum = v.dataset.v; localStorage.setItem('gorunum', durum.gorunum); $$('.vb', ana).forEach(x => x.classList.toggle('on', x == v)); $('.grid', ana).classList.toggle('list', durum.gorunum == 'list'); kaydet(); return; }
+  if (e.target.closest('.flt')) { filtrePaneli(); return; }
+  const it = e.target.closest('a.it[href^="#/eser/i"]'); if (it) e.preventDefault();
+});
+ana.addEventListener('change', e => { if (e.target.closest('.srt')) { durum.sira = e.target.value; kaydet(); yenile(); } });
+
+// Arama
+const araKutusu = $('.ara', ust);
+araKutusu.value = durum.q;
+let araZaman;
+araKutusu.addEventListener('input', () => {
+  clearTimeout(araZaman);
+  araZaman = setTimeout(() => { durum.q = araKutusu.value.trim(); kaydet(); if (!location.hash.startsWith('#/') || location.hash == '#/') yenile(); else location.hash = '#/'; }, 300);
+});
+
+// ─── Filtre paneli ───
+function panelAc(html) {
+  $('.panel')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div class="panel">${html}</div>`);
+  const p = $('.panel');
+  p.addEventListener('click', e => { if (e.target.closest('.xc')) p.remove(); });
+  return p;
+}
+const ch = (grup, deger, yazi, on) => `<button class="chip${on ? ' on' : ''}" data-g="${grup}" data-d="${deger}">${yazi}</button>`;
+function filtrePaneli() {
+  const f = durum.f;
+  const p = panelAc(`<button class="xc">✕</button><h3>Filtre</h3>
+    <div class="fr"><span>IMDb puanı</span><div class="chips">${ch('p', '-6', '6 ve altı', f.pmax == 6)}${[6, 7, 8].map(n => ch('p', n, n + '+', f.pmin == n)).join('')}</div></div>
+    <div class="fr"><span>Yıl</span><div class="chips">${ch('y', '-1990', '1990 ve öncesi', f.ymax == 1990)}${[1990, 2000, 2010, 2020].map(n => ch('y', n, n + '+', f.ymin == n)).join('')}</div></div>
+    <div class="fr"><span>Orijinal dil</span><div class="chips dil-sec"><span class="m">Yükleniyor…</span></div></div>
+    <div class="fr"><span>Tür</span><div class="chips">${TURLER.map(t => ch('t', t, t, f.tur == t)).join('')}</div></div>
+    ${durum.sekme == 'arsiv' ? `<div class="fr"><span>Konum</span><div class="chips">${ch('k', 'drive', 'Drive', f.konum == 'drive')}${ch('k', 'harddisk', 'Harddisk', f.konum == 'harddisk')}</div></div>` : ''}
+    <button class="btn uygula">Uygula</button> <button class="btn g temizle">Temizle</button>`);
+  sb.rpc('diller', { sekme: durum.sekme }).then(({ data }) => {
+    const l = data || [];
+    if (f.dil && !l.some(x => x.dil == f.dil)) l.unshift({ dil: f.dil, adet: 0 });
+    $('.dil-sec', p).innerHTML = l.map(x => ch('d', x.dil, `${esc(dilAdi(x.dil))} <small>${sayi(x.adet)}</small>`, f.dil == x.dil)).join('') || '<span class="m">Dil bilgisi yok</span>';
+  });
+  p.addEventListener('click', e => {
+    const c = e.target.closest('[data-g]');
+    if (c) { const on = c.classList.contains('on'); $$(`[data-g="${c.dataset.g}"]`, p).forEach(x => x.classList.remove('on')); if (!on) c.classList.add('on'); }
+    const sec = g => $(`[data-g="${g}"].on`, p)?.dataset.d || '';
+    if (e.target.closest('.uygula')) {
+      const pp = sec('p'), yy = sec('y');
+      durum.f = { dil: sec('d'), pmin: pp && pp[0] != '-' ? +pp : 0, pmax: pp[0] == '-' ? -pp : 0, ymin: yy && yy[0] != '-' ? +yy : 0, ymax: yy[0] == '-' ? -yy : 0, tur: sec('t'), konum: sec('k') };
+      kaydet(); p.remove(); listeIskelet();
+    }
+    if (e.target.closest('.temizle')) { durum.f = {}; kaydet(); p.remove(); listeIskelet(); }
+  });
+}
+
+// ─── Rastgele öneri ───
+const rs = { p: 7, kat: null, yerli: null, liste: 'arsiv' };
+$('.rnd', ust).addEventListener('click', () => {
+  const katlar = KAT.filter(k => k.arsivde && k.izlenebilir);
+  const p = panelAc(`<button class="xc">✕</button><h3>🍿 Rastgele öner</h3>
+    <div class="fr"><span>IMDb puanı</span><div class="chips">${[6, 7, 8].map(n => ch('p', n, n + '+', rs.p == n)).join('')}</div></div>
+    <div class="fr"><span>Kategori</span><div class="chips">${katlar.map(k => ch('k', k.id, esc(k.ad), rs.kat == k.id)).join('')}</div></div>
+    <div class="fr"><span>Yerli / Yabancı</span><div class="chips">${ch('y', '1', 'Yerli', rs.yerli === true)}${ch('y', '0', 'Yabancı', rs.yerli === false)}</div></div>
+    <div class="fr"><span>Liste</span><div class="chips">${ch('l', 'arsiv', 'Arşiv', rs.liste == 'arsiv')}${ch('l', 'izlenmemis', 'İzlemediklerim', rs.liste == 'izlenmemis')}</div></div>
+    <button class="btn oner">Öner</button><div class="sonuc" hidden></div>`);
+  p.addEventListener('click', async e => {
+    const c = e.target.closest('[data-g]');
+    if (c) {
+      const g = c.dataset.g, on = c.classList.contains('on');
+      if (g == 'p' || g == 'l') { $$(`[data-g="${g}"]`, p).forEach(x => x.classList.toggle('on', x == c)); if (g == 'p') rs.p = +c.dataset.d; else rs.liste = c.dataset.d; }
+      else { $$(`[data-g="${g}"]`, p).forEach(x => x.classList.remove('on')); if (!on) c.classList.add('on'); if (g == 'k') rs.kat = on ? null : +c.dataset.d; else rs.yerli = on ? null : c.dataset.d == '1'; }
+    }
+    if (!e.target.closest('.oner')) return;
+    const sonuc = $('.sonuc', p); sonuc.hidden = false; sonuc.innerHTML = '<span class="m">Aranıyor…</span>';
+    const sorgu = (sec, head) => {
+      let q = sb.from('eserler').select(sec, head ? { count: 'exact', head: true } : undefined).eq('arsivde', true)
+        .or(`imdb_puan.gte.${rs.p},and(imdb_puan.is.null,tmdb_puan.gte.${rs.p})`);
+      q = rs.kat ? q.eq('kategori_id', rs.kat) : q.in('kategori_id', katlar.map(k => k.id));
+      if (rs.yerli !== null) q = q.eq('yerli', rs.yerli);
+      if (rs.liste == 'izlenmemis') q = q.is('izlenenler', null);
+      return q;
+    };
+    const ek = rs.liste == 'izlenmemis' ? ',izlenenler!left(id)' : '';
+    const { count } = await sorgu('id' + ek, true);
+    if (!count) { sonuc.innerHTML = '<span class="m">Bu seçimle içerik yok.</span>'; return; }
+    const { data } = await sorgu(LISTE_ALANLAR + ek).order('id').range(...(n => [n, n])(Math.floor(Math.random() * count)));
+    const x = data[0];
+    sonuc.innerHTML = `<div class="po">${posterHtml(x, 'w185')}</div><div><b>${esc(x.baslik)}</b>
+      <div class="m">${[yilYazi(x), puanYazi(x), katAdi(x.kategori_id), x.yerli ? 'Yerli' : ''].filter(Boolean).join(' · ')}</div>
+      <div style="margin-top:8px"><button class="btn oner">Başka öner</button> <a class="btn g" href="#/eser/${x.id}">Detaya git</a></div></div>`;
+  });
+  p.addEventListener('click', e => { if (e.target.closest('a[href^="#/eser/"]')) p.remove(); });
+});
+
+// ─── Detay ───
+async function detay(id) {
+  window.scrollTo(0, 0);
+  ana.innerHTML = '<div class="yukleniyor">Yükleniyor…</div>';
+  const { data: e, error } = await sb.from('eserler').select('*,sezonlar(*,bolumler(*)),telegram_ogeleri(*),izlenenler(id)').eq('id', id).single();
+  if (error || !e) { ana.innerHTML = '<main><p class="bos">İçerik bulunamadı.</p><a class="geri" href="#/">← Listeye dön</a></main>'; return; }
+  document.title = `${e.baslik} · ARCHVIESS Arşiv`;
+  const b = e.bilgiler || {};
+  let dosyalar = [];
+  if (ADMIN) { const r = await sb.from('dosyalar').select('*,depolar(ad,tip,son_harf)').eq('eser_id', id).order('sezon_no').order('bolum_no'); dosyalar = r.data || []; }
+  const izlendi = e.izlenenler?.length > 0;
+  const sezonlar = (e.sezonlar || []).sort((a, b) => a.no - b.no);
+  const teknik = d => [d.cozunurluk, d.video_codec, d.hdr, d.bit_hizi ? (d.bit_hizi / 1e6).toFixed(1) + ' Mbps' : '', (d.ses || []).map(s => (s.dil || '?').toUpperCase()).join('/'), boyut(d.boyut)].filter(Boolean).join(' · ');
+  const eksikAcik = true;
+  const sezonHtml = sezonlar.map(s => {
+    const varOlan = s.bolum_sayisi_arsiv || 0, top = s.bolum_sayisi_tmdb || varOlan;
+    if (!varOlan && e.arsivde && !eksikAcik) return '';
+    const bolumler = (s.bolumler || []).sort((a, b) => a.no - b.no);
+    const dos = dosyalar.filter(d => d.sezon_no == s.no);
+    return `<details class="sea${varOlan ? '' : ' miss'}"><summary><b>Sezon ${s.no}${s.yayin_yili ? ' · ' + s.yayin_yili : ''}</b>
+      <span class="m">${varOlan ? `${varOlan}/${top} bölüm` : `arşivde yok · TMDB'de ${top} bölüm`}</span></summary>
+      ${varOlan ? `<div class="bar2"><i style="width:${Math.min(100, varOlan / Math.max(top, 1) * 100)}%"></i></div>` : ''}
+      ${bolumler.map(bl => { const d = dos.find(x => x.bolum_no <= bl.no && (x.bolum_bitis || x.bolum_no) >= bl.no);
+        return `<div class="ep${bl.arsivde ? '' : ' yok'}">${bl.no}. ${esc(bl.ad || '')}${ADMIN && d ? `<div class="tech">${esc(teknik(d))}</div>` : ''}</div>`; }).join('')}
+    </details>`;
+  }).join('');
+  const tg = (e.telegram_ogeleri || []).filter(t => !t.silindi).sort((a, b) => (a.sezon_no || 0) - (b.sezon_no || 0) || (a.bolum_no || 0) - (b.bolum_no || 0));
+  const filmDosyasi = dosyalar.filter(d => !d.ekstra);
+  ana.innerHTML = `
+    <div class="kapak" style="background-image:url('${resim(e.kapak_yolu, 'w1280')}')"></div>
+    <div class="dd"><div>
+      <div class="dh"><div class="po${izlendi ? '" style="box-shadow:0 0 0 2.5px var(--gr)' : ''}">${posterHtml(e, 'w342')}${rozetler(e.konumlar, e.telegramda)}</div>
+        <div><a class="geri" href="#/">← Geri</a><h2>${esc(e.baslik)}</h2>
+          <div class="m">${e.ozgun_baslik && e.ozgun_baslik != e.baslik ? 'Orijinal ad: ' + esc(e.ozgun_baslik) + ' · ' : ''}${yilYazi(e)}</div>
+          <div><span class="tag">${esc(katAdi(e.kategori_id))}${e.yerli != null ? ' · ' + (e.yerli ? 'Yerli' : 'Yabancı') : ''}</span>${(e.turler || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${izlendi ? '<span class="tag g" title="İzlendi">✓</span>' : ''}</div>
+          <div class="puan">${e.tmdb_puan ? `★ ${e.tmdb_puan} <span class="m">TMDB</span>` : ''} ${e.imdb_puan ? `&nbsp;★ ${e.imdb_puan} <span class="m">IMDb</span>` : ''}</div></div></div>
+      ${e.ozet ? `<div class="sh">Özet</div><p class="ozet">${esc(e.ozet)}${e.ozet_dil == 'en' ? ' <span class="m">(Türkçe özet yok)</span>' : ''}</p>` : ''}
+      ${e.oduller ? `<div class="sh">Ödüller ve adaylıklar</div><p class="ozet">${esc(e.oduller)}</p>` : ''}
+      ${sezonHtml ? `<div class="sh">Sezonlar</div>${sezonHtml}` : ''}
+      ${tg.length ? `<div class="sh">Telegram videoları (${tg.length})</div><div class="pn">${tg.slice(0, 30).map(t => `<div class="fl"><span class="fn">${esc(t.dosya_adi)}</span></div>`).join('')}${tg.length > 30 ? `<div class="m" style="margin-top:6px">… ve ${tg.length - 30} video daha</div>` : ''}</div>` : ''}
+      ${(e.oyuncular || []).length ? `<div class="sh">Oyuncular</div><div class="cast">${e.oyuncular.map(o => `<div class="cu"><div class="av" style="${o.foto ? `background-image:url('${resim(o.foto, 'w185')}')` : ''}">${o.foto ? '' : esc((o.ad || '?').split(' ').map(x => x[0]).slice(0, 2).join(''))}</div>${esc(o.ad)}<small>${esc(o.rol || '')}</small></div>`).join('')}</div>` : ''}
+    </div>
+    <div><div class="pn" style="margin-top:96px"><h3>Bilgiler</h3>
+      ${[['Durum', b.durum], ['Yayıncı', (b.yayinci || []).join(', ')], ['Yapımcı', (b.yapimci || []).slice(0, 2).join(', ')], ['Orijinal dil', DIL[b.orijinal_dil] || b.orijinal_dil], ['Ülke', (b.ulkeler || []).map(u => ULKE[u] || u).join(', ')],
+         ['Sezon / bölüm', b.sezon_sayisi ? `${b.sezon_sayisi} / ${b.bolum_sayisi || '?'}` : ''], ['Süre', b.sure_dk ? b.sure_dk + ' dk' : ''], ['Seri', b.koleksiyon]]
+         .filter(r => r[1]).map(r => `<div class="fl"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
+      ${ADMIN ? adminKutusu(e, dosyalar, filmDosyasi, teknik) : ''}
+    </div></div>`;
+}
+function adminKutusu(e, dosyalar, asil, teknik) {
+  if (!dosyalar.length) return '';
+  const top = dosyalar.reduce((t, d) => t + (d.boyut || 0), 0);
+  const ilk = asil[0] || dosyalar[0];
+  const tamYol = d => (d.depolar?.son_harf || '') + '\\' + d.yol;
+  return `<div class="pn" style="margin-top:12px"><h3>Teknik (admin)</h3>
+    <div class="fl"><span>Dosya</span><span>${dosyalar.length}${dosyalar.length != asil.length ? ` (${dosyalar.length - asil.length} ekstra)` : ''}</span></div>
+    <div class="fl"><span>Toplam boyut</span><span>${boyut(top)}</span></div>
+    ${ilk ? `<div class="fl"><span>Video</span><span class="tech">${esc(teknik(ilk))}</span></div>
+    <div class="fl"><span>Süre</span><span>${sure(ilk.sure_sn)}</span></div>
+    <div class="fl"><span>Altyazı</span><span>${esc((ilk.altyazi || []).map(a => (a.dil || '?').toUpperCase() + (a.gomulu ? '' : ' (srt)')).join(', ') || '–')}</span></div>` : ''}
+    ${[...new Set(dosyalar.map(d => d.depolar?.ad))].map(ad => { const d = dosyalar.find(x => x.depolar?.ad == ad);
+      return `<div style="margin-top:10px"><div class="m" style="margin-bottom:4px"><svg width="13" height="13"><use href="#${d.depolar?.tip}"/></svg> ${esc(ad)} · son harf ${esc(d.depolar?.son_harf || '?')}</div>
+        <button class="cp" data-cp="${esc(tamYol(d))}">${esc(tamYol(d))}</button></div>`; }).join('')}
+    <div class="m" style="margin-top:6px">Tıkla: yol panoya kopyalanır.</div></div>`;
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest('.cp'); if (!c) return;
+  navigator.clipboard?.writeText(c.dataset.cp); const o = c.textContent; c.classList.add('done'); c.textContent = '✓ Kopyalandı';
+  setTimeout(() => { c.classList.remove('done'); c.textContent = o; }, 1400);
+});
+
+// ─── İstatistik ───
+async function istatistik() {
+  ana.innerHTML = `<nav class="tabs"><a class="tab" href="#/" style="text-decoration:none">← Liste</a><button class="tab on">İstatistik</button></nav><main><div class="yukleniyor">Hesaplanıyor…</div></main>`;
+  const { data, error } = await sb.rpc('istatistik');
+  if (error) { $('main', ana).innerHTML = '<p class="bos">İstatistik henüz hazır değil.</p>'; return; }
+  const bar = (rows, cls = '') => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(r => `<div class="stat"><span title="${esc(r[0])}">${esc(r[0])}</span><div class="bw"><i class="${cls}" style="width:${Math.max(2, r[1] / mx * 100)}%"></i></div><b>${sayi(r[1])}</b></div>`).join(''); };
+  $('main', ana).innerHTML = `<div class="sg">${data.map(p => `<div class="pn"><h3>${esc(p.baslik)}</h3>${bar(p.satirlar, p.renk)}</div>`).join('')}</div>`;
+}
+
+// ─── Yönlendirme ───
+async function yonlendir() {
+  $('.panel')?.remove();
+  const h = location.hash;
+  const m = h.match(/^#\/eser\/(\d+)/);
+  if (m) return detay(+m[1]);
+  document.title = 'ARCHVIESS Arşiv';
+  if (h == '#/istatistik') return istatistik();
+  listeIskelet();
+}
+
+(async () => {
+  const [{ data: k }, { data: s }] = await Promise.all([sb.from('kategoriler').select('*').order('sira'), sb.auth.getSession()]);
+  KAT = k || [];
+  if (s?.session) { const { data } = await sb.rpc('is_admin'); ADMIN = !!data; }
+  window.addEventListener('hashchange', yonlendir);
+  yonlendir();
+})();

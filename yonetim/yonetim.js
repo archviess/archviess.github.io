@@ -1,0 +1,443 @@
+// ARCHVIESS Arşiv: yönetim paneli (/yonetim). Herkese açık sayfada bağlantısı yoktur.
+import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, posterHtml } from '../ortak.js';
+
+const ust = ustCubuk({ arama: false, rastgele: false, admin: true });
+const ana = document.createElement('div');
+document.body.append(ana);
+
+let KAT = [];
+let TMDB_ANAHTAR = '';
+const katAdi = id => KAT.find(k => k.id == id)?.ad || '';
+const katId = slug => KAT.find(k => k.slug == slug)?.id;
+
+function bildir(yazi, hata = false) {
+  const b = document.createElement('div');
+  b.className = 'bildirim' + (hata ? ' uyari' : '');
+  b.textContent = yazi;
+  document.body.append(b);
+  setTimeout(() => b.remove(), hata ? 5000 : 2200);
+}
+const hataVarsa = (r, ne) => { if (r.error) { bildir(`${ne}: ${r.error.message}`, true); throw r.error; } return r.data; };
+
+// ─── TMDB (tarayıcıdan, anahtar admin_ayarlari tablosunda) ───
+async function tmdb(yol, params = {}) {
+  if (!TMDB_ANAHTAR) throw new Error('TMDB anahtarı yok (Ayarlar sekmesinden girin)');
+  const u = new URL('https://api.themoviedb.org/3' + yol);
+  u.search = new URLSearchParams({ api_key: TMDB_ANAHTAR, language: 'tr-TR', ...params });
+  const r = await fetch(u);
+  if (!r.ok) throw new Error('TMDB ' + r.status);
+  return r.json();
+}
+async function tmdbAra(ad, tip = 'multi', yil) {
+  const p = { query: ad, include_adult: 'false' };
+  if (yil && tip == 'movie') p.year = yil;
+  if (yil && tip == 'tv') p.first_air_date_year = yil;
+  let r = (await tmdb('/search/' + tip, p)).results || [];
+  if (!r.length && yil) r = (await tmdb('/search/' + tip, { query: ad, include_adult: 'false' })).results || [];
+  return r.filter(x => tip != 'multi' || x.media_type == 'movie' || x.media_type == 'tv')
+    .map(x => ({ tip: x.media_type || tip, id: x.id, ad: x.title || x.name, ozgun: x.original_title || x.original_name, yil: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path }));
+}
+const DURUM_TR = { 'Returning Series': 'Devam ediyor', Ended: 'Bitti', Canceled: 'İptal edildi', 'In Production': 'Yapımda', Released: 'Yayınlandı', Planned: 'Planlandı', 'Post Production': 'Post prodüksiyon' };
+async function tmdbDetay(tip, id) {
+  const d = await tmdb(`/${tip}/${id}`, { append_to_response: 'credits,external_ids' });
+  if (!d.overview) { try { d._ozet_en = (await tmdb(`/${tip}/${id}`, { language: 'en-US' })).overview; } catch { } }
+  return d;
+}
+// Tarayıcıdaki _tmdb_alanlari ile aynı alanlar
+function tmdbAlanlari(d, tip) {
+  const tarih = d.release_date || d.first_air_date || '';
+  const ulkeler = [...new Set([...(d.origin_country || []), ...(d.production_countries || []).map(u => u.iso_3166_1)])].sort();
+  let ozet = (d.overview || '').trim(), ozet_dil = 'tr';
+  if (!ozet && d._ozet_en) { ozet = d._ozet_en; ozet_dil = 'en'; }
+  const bilgiler = {
+    durum: DURUM_TR[d.status] || d.status, orijinal_dil: d.original_language, ulkeler,
+    sure_dk: d.runtime || (d.episode_run_time || [])[0], yayinci: (d.networks || []).map(n => n.name).slice(0, 3),
+    yapimci: (d.production_companies || []).map(n => n.name).slice(0, 3), sezon_sayisi: d.number_of_seasons,
+    bolum_sayisi: d.number_of_episodes, koleksiyon: d.belongs_to_collection?.name,
+  };
+  for (const k in bilgiler) if (!bilgiler[k] || (Array.isArray(bilgiler[k]) && !bilgiler[k].length)) delete bilgiler[k];
+  return {
+    tmdb_tip: tip, tmdb_id: d.id,
+    baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name,
+    yil: /^\d{4}/.test(tarih) ? +tarih.slice(0, 4) : null,
+    yil_bitis: tip == 'tv' && ['Ended', 'Canceled'].includes(d.status) && d.last_air_date ? +d.last_air_date.slice(0, 4) : null,
+    ozet: ozet || null, ozet_dil: ozet ? ozet_dil : null,
+    poster_yolu: d.poster_path, kapak_yolu: d.backdrop_path,
+    turler: (d.genres || []).map(g => g.name),
+    tmdb_puan: d.vote_count ? Math.round(d.vote_average * 10) / 10 : null, tmdb_oy: d.vote_count || null,
+    imdb_id: d.external_ids?.imdb_id || d.imdb_id || null,
+    bilgiler, oyuncular: (d.credits?.cast || []).slice(0, 15).map(o => ({ ad: o.name, rol: o.character, foto: o.profile_path })),
+    _yerli: ulkeler.length ? ulkeler.includes('TR') : null,
+  };
+}
+
+// Bir eseri seçilen TMDB kaydına bağla (aynı TMDB kaydı başka eserdeyse birleştir)
+async function eseriEsle(eserId, tip, tmdbId) {
+  const d = await tmdbDetay(tip, tmdbId);
+  const a = tmdbAlanlari(d, tip);
+  const yerli = a._yerli; delete a._yerli;
+  const { data: var_ } = await sb.from('eserler').select('id').eq('tmdb_tip', tip).eq('tmdb_id', tmdbId).neq('id', eserId).maybeSingle();
+  let hedef = eserId;
+  if (var_) {
+    hedef = var_.id;
+    hataVarsa(await sb.from('dosyalar').update({ eser_id: hedef }).eq('eser_id', eserId), 'Dosyalar taşınamadı');
+    hataVarsa(await sb.from('klasor_eslesmeleri').update({ eser_id: hedef }).eq('eser_id', eserId), 'Klasör eşleşmesi');
+    hataVarsa(await sb.from('izlenenler').update({ eser_id: hedef }).eq('eser_id', eserId), 'İzlenenler');
+    hataVarsa(await sb.from('eserler').delete().eq('id', eserId), 'Eski kayıt silinemedi');
+    hataVarsa(await sb.from('eserler').update({ eslesme: 'elle', eslesme_guveni: 1 }).eq('id', hedef), 'Eser');
+  } else {
+    const { data: e } = await sb.from('eserler').select('yerli,yapi').eq('id', eserId).single();
+    const yapi = tip == 'tv' ? 'dizi' : e.yapi == 'tekil' ? 'tekil' : 'film';
+    hataVarsa(await sb.from('eserler').update({ ...a, yapi, yerli: e.yerli ?? yerli, eslesme: 'elle', eslesme_guveni: 1 }).eq('id', eserId), 'Eser güncellenemedi');
+    hataVarsa(await sb.from('sezonlar').delete().eq('eser_id', eserId), 'Eski sezonlar');
+  }
+  hataVarsa(await sb.from('klasor_eslesmeleri').update({ elle: true, guven: 1 }).eq('eser_id', hedef), 'Klasör eşleşmesi');
+  if (tip == 'tv') await sezonlariYaz(hedef, d);
+  await sb.rpc('admin_ozet_guncelle');
+  return hedef;
+}
+async function sezonlariYaz(eserId, d) {
+  const { data: dos } = await sb.from('dosyalar').select('sezon_no').eq('eser_id', eserId).not('sezon_no', 'is', null);
+  const arsivde = new Set((dos || []).map(x => x.sezon_no));
+  for (const s of d.seasons || []) {
+    if (!s.season_number) continue;
+    const r = hataVarsa(await sb.from('sezonlar').upsert({
+      eser_id: eserId, no: s.season_number, ad: s.name, ozet: s.overview || null, poster_yolu: s.poster_path,
+      yayin_yili: s.air_date ? +s.air_date.slice(0, 4) : null, bolum_sayisi_tmdb: s.episode_count,
+    }, { onConflict: 'eser_id,no' }).select('id').single(), 'Sezon');
+    if (arsivde.has(s.season_number)) {
+      const b = await tmdb(`/tv/${d.id}/season/${s.season_number}`);
+      const satirlar = (b.episodes || []).map(x => ({ sezon_id: r.id, no: x.episode_number, ad: x.name, ozet: x.overview || null, yayin_tarihi: x.air_date || null }));
+      if (satirlar.length) hataVarsa(await sb.from('bolumler').upsert(satirlar, { onConflict: 'sezon_id,no' }), 'Bölümler');
+    }
+  }
+}
+
+// ─── Sekmeler ───
+const SEKMELER = [['ozet', 'Özet'], ['esles', 'Eşleşmeler'], ['izl', 'İzlediklerim'], ['dosya', 'Dosyalar'], ['ses', 'Ses dili boş'], ['ayar', 'Ayarlar']];
+function iskelet(aktif) {
+  ana.innerHTML = `<nav class="tabs">${SEKMELER.map(([k, a]) => `<a class="tab${k == aktif ? ' on' : ''}" href="#/${k}" style="text-decoration:none">${a}</a>`).join('')}
+    <span style="flex:1"></span><a class="tab" href="../" style="text-decoration:none">Siteye git ↗</a><button class="tab cikis">Çıkış</button></nav><main><div class="yukleniyor">Yükleniyor…</div></main>`;
+  $('.cikis', ana).onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  return $('main', ana);
+}
+
+// Özet
+async function ozet() {
+  const m = iskelet('ozet');
+  const r = await sb.rpc('admin_istatistik');
+  if (r.error) { m.innerHTML = `<p class="bos">Özet alınamadı: ${esc(r.error.message)}<br>Veritabanı güncellemesi (004) henüz uygulanmamış olabilir.</p>`; return; }
+  const s = r.data;
+  const kutu = (a, b, link) => `<a class="pn" ${link ? `href="#/${link}"` : ''} style="text-decoration:none"><span class="m">${a}</span><b>${b}</b></a>`;
+  m.innerHTML = `<div class="ozetler">
+      ${kutu('Dosya', sayi(s.dosya), 'dosya')}${kutu('Toplam boyut', boyut(s.boyut), 'dosya')}
+      ${kutu('Eşleşme bekleyen', sayi(s.belirsiz), 'esles')}${kutu('Ses dili boş', sayi(s.ses_dili_bos), 'ses')}
+      ${kutu('Okunamayan dosya', sayi(s.okuma_hatasi), 'dosya')}</div>
+    <div class="sg"><div class="pn"><h3>Çözünürlük</h3>${s.cozunurluk.map(([a, n]) => `<div class="fl"><span>${esc(a)}</span><span>${sayi(n)}</span></div>`).join('')}</div>
+    <div class="pn"><h3>Depolar</h3>${s.depolar.map(d => `<div class="fl"><span><svg width="13" height="13"><use href="#${d.tip}"/></svg> ${esc(d.ad)}</span><span class="m">${d.son_tarama ? new Date(d.son_tarama).toLocaleString('tr-TR') : '–'}</span></div>`).join('') || '<p class="m">Henüz depo yok.</p>'}</div></div>`;
+}
+
+// Eşleşmeler
+const es = { filtre: 'bekleyen', q: '', kat: '' };
+async function eslesmeler() {
+  const m = iskelet('esles');
+  m.innerHTML = `<div class="satir" style="margin-bottom:10px">
+      <select class="ef"><option value="bekleyen">Bekleyen (belirsiz + bulunamadı)</option><option value="dusuk">Otomatik ama güven düşük</option><option value="elle">Elle düzeltilenler</option><option value="hepsi">Hepsi</option></select>
+      <select class="ek"><option value="">Tüm kategoriler</option>${KAT.filter(k => k.arsivde).map(k => `<option value="${k.id}">${esc(k.ad)}</option>`).join('')}</select>
+      <input class="eq giris" type="search" placeholder="Eserde ara…" value="${esc(es.q)}" style="font-size:14px;padding:5px 8px">
+    </div><div class="sayac"></div><div class="liste"></div>`;
+  $('.ef', m).value = es.filtre; $('.ek', m).value = es.kat;
+  const yukle = async () => {
+    let q = sb.from('eserler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,yapi,yerli,gizli,eslesme,eslesme_guveni,tmdb_id,tmdb_tip,klasor_eslesmeleri(klasor,ad,yil,adaylar,guven)', { count: 'exact' });
+    if (es.filtre == 'bekleyen') q = q.in('eslesme', ['belirsiz', 'yok']).neq('kategori_id', katId('pc-oyun'));
+    if (es.filtre == 'dusuk') q = q.eq('eslesme', 'otomatik').lt('eslesme_guveni', 0.86);
+    if (es.filtre == 'elle') q = q.eq('eslesme', 'elle');
+    if (es.kat) q = q.eq('kategori_id', es.kat);
+    if (es.q) q = q.ilike('arama', `%${sade(es.q)}%`);
+    const { data, count, error } = await q.order('eslesme_guveni', { ascending: true, nullsFirst: true }).order('baslik').limit(100);
+    if (error) { $('.liste', m).innerHTML = `<p class="bos">${esc(error.message)}</p>`; return; }
+    $('.sayac', m).textContent = `${sayi(count)} eser${count > 100 ? ' (ilk 100 gösteriliyor)' : ''}`;
+    $('.liste', m).innerHTML = data.map(esSatiri).join('') || '<p class="bos">Bekleyen eşleşme yok. 🎉</p>';
+  };
+  $('.ef', m).onchange = e => { es.filtre = e.target.value; yukle(); };
+  $('.ek', m).onchange = e => { es.kat = e.target.value; yukle(); };
+  let t; $('.eq', m).oninput = e => { clearTimeout(t); t = setTimeout(() => { es.q = e.target.value.trim(); yukle(); }, 300); };
+  m.onclick = async e => {
+    const satir = e.target.closest('.es'); if (!satir) return;
+    const id = +satir.dataset.id;
+    const aday = e.target.closest('.aday');
+    try {
+      if (aday) {
+        satir.style.opacity = .5;
+        await eseriEsle(id, aday.dataset.tip, +aday.dataset.tmdb);
+        bildir('Eşleşme kaydedildi'); yukle();
+      } else if (e.target.closest('.ara-btn')) {
+        const inp = $('.tq', satir); const ad = inp.value.trim(); if (!ad) return;
+        const yil = (ad.match(/\b(19|20)\d{2}\b/) || [])[0];
+        const sonuc = await tmdbAra(ad.replace(/\b(19|20)\d{2}\b/, '').trim(), 'multi', yil);
+        $('.adaylar', satir).innerHTML = sonuc.slice(0, 12).map(adayHtml).join('') || '<span class="m">Sonuç yok</span>';
+      } else if (e.target.closest('.yok-btn')) {
+        hataVarsa(await sb.from('eserler').update({ eslesme: 'elle', eslesme_guveni: null }).eq('id', id), 'Kaydedilemedi');
+        hataVarsa(await sb.from('klasor_eslesmeleri').update({ elle: true }).eq('eser_id', id), 'Kaydedilemedi');
+        bildir('TMDB\'siz olarak onaylandı'); yukle();
+      }
+    } catch (err) { satir.style.opacity = 1; bildir(err.message || String(err), true); }
+  };
+  m.onchange = async e => {
+    const satir = e.target.closest('.es'); if (!satir || !e.target.dataset.alan) return;
+    const alan = e.target.dataset.alan;
+    let deger = e.target.type == 'checkbox' ? e.target.checked : e.target.value;
+    if (alan == 'yerli') deger = deger === '' ? null : deger == '1';
+    if (alan == 'kategori_id') deger = +deger;
+    try { hataVarsa(await sb.from('eserler').update({ [alan]: deger }).eq('id', +satir.dataset.id), 'Kaydedilemedi'); bildir('Kaydedildi'); } catch { }
+  };
+  m.onkeydown = e => { if (e.key == 'Enter' && e.target.matches('.tq')) e.target.closest('.es').querySelector('.ara-btn').click(); };
+  yukle();
+}
+const adayHtml = a => `<button class="aday" data-tip="${a.tip}" data-tmdb="${a.id}" title="${esc(a.ozgun || a.ad)}">
+  <div class="po">${posterHtml({ poster_yolu: a.poster, baslik: a.ad }, 'w154')}</div>
+  <div class="t" style="font-size:11px">${esc(a.ad)}</div><div class="m">${esc(a.yil || '?')} · ${a.tip == 'tv' ? 'Dizi' : 'Film'}</div></button>`;
+function esSatiri(e) {
+  const k = e.klasor_eslesmeleri || [];
+  const adaylar = k.flatMap(x => x.adaylar || []).filter((a, i, l) => l.findIndex(b => b.id == a.id && b.tip == a.tip) == i)
+    .map(a => ({ tip: a.tip, id: a.id, ad: a.ad, yil: a.yil, poster: a.poster }));
+  const aramaAdi = k[0] ? `${k[0].ad || ''}${k[0].yil ? ' ' + k[0].yil : ''}` : `${e.baslik}${e.yil ? ' ' + e.yil : ''}`;
+  const etiket = { belirsiz: 'Belirsiz', yok: 'Bulunamadı', otomatik: 'Otomatik', elle: 'Elle' }[e.eslesme];
+  return `<div class="es" data-id="${e.id}">
+    <a class="po" href="../#/eser/${e.id}" target="_blank">${posterHtml(e, 'w154')}</a>
+    <div style="min-width:0">
+      <div><b>${esc(e.baslik)}</b> ${e.yil ? `<span class="m">(${e.yil})</span>` : ''} <span class="durum ${e.eslesme}">${etiket}${e.eslesme_guveni ? ' · ' + Math.round(e.eslesme_guveni * 100) + '%' : ''}</span>
+        ${e.tmdb_id ? `<a class="m" href="https://www.themoviedb.org/${e.tmdb_tip}/${e.tmdb_id}" target="_blank" rel="noopener">TMDB ↗</a>` : ''}</div>
+      ${k.map(x => `<div class="kl">📁 ${esc(x.klasor)}</div>`).join('')}
+      <div class="adaylar">${adaylar.map(adayHtml).join('')}</div>
+      <div class="satir"><input class="tq" type="search" value="${esc(aramaAdi)}" placeholder="TMDB'de ara (ad + yıl)"><button class="btn g ara-btn">TMDB'de ara</button>
+        ${e.eslesme != 'elle' || e.tmdb_id ? `<button class="btn g yok-btn" title="TMDB'de yok, klasör adıyla kalsın">TMDB'de yok</button>` : ''}</div>
+      <div class="satir">
+        <select data-alan="kategori_id">${KAT.map(c => `<option value="${c.id}"${c.id == e.kategori_id ? ' selected' : ''}>${esc(c.ad)}</option>`).join('')}</select>
+        <select data-alan="yerli"><option value=""${e.yerli == null ? ' selected' : ''}>Yerli/Yabancı ?</option><option value="1"${e.yerli === true ? ' selected' : ''}>Yerli</option><option value="0"${e.yerli === false ? ' selected' : ''}>Yabancı</option></select>
+        <label class="m"><input type="checkbox" data-alan="gizli"${e.gizli ? ' checked' : ''}> Sitede gizle</label>
+      </div>
+    </div></div>`;
+}
+
+// İzlediklerim
+async function izlenenler() {
+  const m = iskelet('izl');
+  m.innerHTML = `<div class="sg" style="grid-template-columns:repeat(auto-fill,minmax(340px,1fr))">
+    <div class="pn"><h3>Tek tek ekle</h3>
+      <div class="satir"><select class="it-tip"><option value="multi">Film + Dizi</option><option value="movie">Film</option><option value="tv">Dizi</option></select>
+        <input class="it-q" type="search" placeholder="Ad (yıl)"><button class="btn it-ara">Ara</button></div>
+      <div class="adaylar it-sonuc"></div></div>
+    <div class="pn"><h3>Toplu ekle</h3>
+      <p class="m" style="margin-bottom:6px">Her satıra bir film: <span class="mono">Ad (Özgün Ad) (Yıl) etiketler</span>. TMDB'de aranır, önizlemeyi kontrol edip eklersiniz.</p>
+      <textarea class="giris tp"></textarea>
+      <div class="satir"><select class="tp-tip"><option value="movie">Film</option><option value="tv">Dizi</option></select><button class="btn tp-on">Önizle</button></div></div></div>
+    <div class="tp-sonuc"></div>
+    <h3 class="sh">Listedekiler <small class="m iz-sayac"></small></h3>
+    <div class="satir"><input class="iz-q" type="search" placeholder="Listede ara…"></div>
+    <div class="tablo"><table class="iz-tablo"></table></div>`;
+
+  const listele = async () => {
+    let q = sb.from('izlenenler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,eser_id,kaynak,olusturma', { count: 'exact' });
+    const s = $('.iz-q', m).value.trim();
+    if (s) q = q.or(`baslik.ilike.%${s.replace(/[,()%]/g, ' ')}%,ozgun_baslik.ilike.%${s.replace(/[,()%]/g, ' ')}%`);
+    const { data, count } = await q.order('olusturma', { ascending: false }).limit(300);
+    $('.iz-sayac', m).textContent = `(${sayi(count)})`;
+    $('.iz-tablo', m).innerHTML = `<tr><th></th><th>Ad</th><th>Yıl</th><th>Kategori</th><th>Arşivde</th><th>Kaynak</th><th></th></tr>` +
+      (data || []).map(r => `<tr><td><div class="po">${posterHtml(r, 'w92')}</div></td><td>${esc(r.baslik)}<div class="m">${esc(r.ozgun_baslik && r.ozgun_baslik != r.baslik ? r.ozgun_baslik : '')}</div></td>
+        <td>${r.yil || ''}</td><td>${esc(katAdi(r.kategori_id))}</td><td>${r.eser_id ? '<span class="ok">✓</span>' : '<span class="m">silinmiş</span>'}</td><td class="m">${esc(r.kaynak || '')}</td>
+        <td><button class="btn g ib iz-sil" data-id="${r.id}" title="Listeden çıkar">✕</button></td></tr>`).join('');
+  };
+  const izEkle = async (tip, tmdbId, kaynak) => {
+    const d = await tmdb(`/${tip}/${tmdbId}`);
+    const ulkeler = [...(d.origin_country || []), ...(d.production_countries || []).map(u => u.iso_3166_1)];
+    const { data: e } = await sb.from('eserler').select('id,kategori_id,yerli').eq('tmdb_tip', tip).eq('tmdb_id', tmdbId).maybeSingle();
+    const tarih = d.release_date || d.first_air_date || '';
+    const satir = {
+      eser_id: e?.id ?? null, tmdb_tip: tip, tmdb_id: tmdbId, kategori_id: e?.kategori_id ?? katId(tip == 'tv' ? 'dizi' : 'film'),
+      baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name, yil: tarih ? +tarih.slice(0, 4) : null,
+      poster_yolu: d.poster_path, yerli: e?.yerli ?? (ulkeler.length ? ulkeler.includes('TR') : null),
+      turler: (d.genres || []).map(g => g.name), orijinal_dil: d.original_language || null, kaynak,
+    };
+    const r = await sb.from('izlenenler').upsert(satir, { onConflict: 'tmdb_tip,tmdb_id', ignoreDuplicates: true });
+    if (r.error) throw r.error;
+  };
+
+  $('.it-ara', m).onclick = async () => {
+    const ad = $('.it-q', m).value.trim(); if (!ad) return;
+    const yil = (ad.match(/\b(19|20)\d{2}\b/) || [])[0];
+    try { const s = await tmdbAra(ad.replace(/\(?\b(19|20)\d{2}\b\)?/, '').trim(), $('.it-tip', m).value, yil);
+      $('.it-sonuc', m).innerHTML = s.slice(0, 12).map(adayHtml).join('') || '<span class="m">Sonuç yok</span>'; } catch (e) { bildir(e.message, true); }
+  };
+  $('.it-q', m).onkeydown = e => { if (e.key == 'Enter') $('.it-ara', m).click(); };
+  $('.it-sonuc', m).onclick = async e => {
+    const a = e.target.closest('.aday'); if (!a) return;
+    try { await izEkle(a.dataset.tip, +a.dataset.tmdb, 'elle'); a.classList.add('on'); bildir('Eklendi'); listele(); } catch (err) { bildir(err.message, true); }
+  };
+
+  // Toplu: satırları çöz, TMDB'de ara, önizleme
+  let onizleme = [];
+  $('.tp-on', m).onclick = async () => {
+    const tip = $('.tp-tip', m).value;
+    const satirlar = $('.tp', m).value.split('\n').map(s => s.trim()).filter(Boolean);
+    const hedef = $('.tp-sonuc', m);
+    hedef.innerHTML = `<div class="pn" style="margin-top:12px"><span class="m">0 / ${satirlar.length} aranıyor…</span></div>`;
+    onizleme = [];
+    for (const [i, s] of satirlar.entries()) {
+      const c = satirCoz(s);
+      let adaylar = [];
+      try {
+        adaylar = await tmdbAra(c.ad, tip, c.yil);
+        if (!adaylar.length && c.ozgun) adaylar = await tmdbAra(c.ozgun, tip, c.yil);
+      } catch (e) { bildir(e.message, true); return; }
+      const iyi = adaylar.find(a => c.yil && a.yil == c.yil) || adaylar.find(a => c.yil && Math.abs(+a.yil - c.yil) == 1);
+      onizleme.push({ s, c, adaylar: adaylar.slice(0, 6), secim: iyi ? `${iyi.tip}:${iyi.id}` : (adaylar[0] && !c.yil ? `${adaylar[0].tip}:${adaylar[0].id}` : '') });
+      $('.m', hedef).textContent = `${i + 1} / ${satirlar.length} aranıyor…`;
+    }
+    const emin = onizleme.filter(o => o.secim).length;
+    hedef.innerHTML = `<div class="pn" style="margin-top:12px"><h3>Önizleme: ${emin} eşleşti, ${onizleme.length - emin} kontrol gerekli</h3>
+      <div class="tablo"><table><tr><th>Satır</th><th>TMDB eşleşmesi</th></tr>${onizleme.map((o, i) => `<tr${o.secim ? '' : ' class="uyari"'}>
+        <td class="fn">${esc(o.s)}</td><td><select data-i="${i}" class="tp-sec" style="max-width:340px;background:var(--bg);color:var(--tx);border:1px solid var(--line);border-radius:6px;padding:4px">
+          <option value="">— ekleme —</option>${o.adaylar.map(a => `<option value="${a.tip}:${a.id}"${o.secim == `${a.tip}:${a.id}` ? ' selected' : ''}>${esc(a.ad)} (${a.yil || '?'})${a.ozgun && a.ozgun != a.ad ? ' · ' + esc(a.ozgun) : ''}</option>`).join('')}</select></td></tr>`).join('')}</table></div>
+      <div class="satir"><button class="btn tp-ekle">Seçilenleri ekle</button></div></div>`;
+    $$('.tp-sec', hedef).forEach(x => x.onchange = () => { onizleme[+x.dataset.i].secim = x.value; });
+    $('.tp-ekle', hedef).onclick = async ev => {
+      ev.target.disabled = true;
+      let n = 0;
+      for (const o of onizleme.filter(o => o.secim)) {
+        const [t, id] = o.secim.split(':');
+        try { await izEkle(t, +id, 'toplu'); n++; ev.target.textContent = `${n} eklendi…`; } catch (err) { bildir(`${o.c.ad}: ${err.message}`, true); }
+      }
+      bildir(`${n} içerik eklendi`); hedef.innerHTML = ''; listele();
+    };
+  };
+  m.addEventListener('click', async e => {
+    const b = e.target.closest('.iz-sil'); if (!b) return;
+    if (!b.classList.contains('onay')) { b.classList.add('onay'); b.textContent = 'Sil?'; b.style.width = 'auto'; b.style.padding = '0 8px'; return; }
+    try { hataVarsa(await sb.from('izlenenler').delete().eq('id', +b.dataset.id), 'Silinemedi'); listele(); } catch { }
+  });
+  let t; $('.iz-q', m).oninput = () => { clearTimeout(t); t = setTimeout(listele, 300); };
+  listele();
+}
+// "Ad (Özgün Ad) (Yıl) ETİKETLER" → {ad, ozgun, yil}
+function satirCoz(s) {
+  s = s.replace(/^\s*[\d]+[.)-]\s+/, '').replace(/\.(mkv|mp4|avi|m4v)$/i, '');
+  const y = s.match(/^(.*?)\(\s*((?:19|20)\d{2})(?:\s*[-–]\s*(?:\d{4})?)?\s*\)/);
+  let govde = y ? y[1] : s, yil = y ? +y[2] : null;
+  if (!y) { const n = s.match(/^(.*?)[\s.]((?:19|20)\d{2})(?:[\s.]|$)/); if (n) { govde = n[1]; yil = +n[2]; } }
+  govde = govde.replace(/\./g, ' ').trim();
+  const o = govde.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+  return { ad: (o ? o[1] : govde).trim(), ozgun: o ? o[2].trim() : null, yil };
+}
+
+// Dosyalar (çözünürlüğe göre, 4K üstte)
+const ds = { q: '', coz: '', sayfa: 0 };
+async function dosyalar() {
+  const m = iskelet('dosya');
+  m.innerHTML = `<div class="satir" style="margin-bottom:10px"><input class="dq" type="search" placeholder="Yolda ara…" value="${esc(ds.q)}">
+    <select class="dc"><option value="">Tüm çözünürlükler</option><option>2160p</option><option>1080p</option><option>720p</option><option>SD</option><option value="hata">Okunamayanlar</option></select></div>
+    <div class="sayac"></div><div class="tablo"><table class="dt"></table></div><div class="satir dsay"></div>`;
+  $('.dc', m).value = ds.coz;
+  const yukle = async () => {
+    let q = sb.from('dosyalar').select('id,eser_id,yol,boyut,sure_sn,cozunurluk,video_codec,hdr,bit_derinligi,ses,altyazi,sezon_no,bolum_no,okuma_hatasi,durum,ekstra,eserler(baslik),depolar(ad,tip,son_harf)', { count: 'exact' }).eq('durum', 'var');
+    if (ds.q) q = q.ilike('yol', `%${ds.q}%`);
+    if (ds.coz == 'hata') q = q.not('okuma_hatasi', 'is', null); else if (ds.coz) q = q.eq('cozunurluk', ds.coz);
+    const { data, count, error } = await q.order('yukseklik', { ascending: false, nullsFirst: false }).order('boyut', { ascending: false }).range(ds.sayfa * 200, ds.sayfa * 200 + 199);
+    if (error) { $('.dt', m).innerHTML = `<tr><td>${esc(error.message)}</td></tr>`; return; }
+    $('.sayac', m).textContent = `${sayi(count)} dosya`;
+    $('.dt', m).innerHTML = `<tr><th>Çözünürlük</th><th>Eser</th><th>Video</th><th>Ses</th><th>Altyazı</th><th>Süre</th><th>Boyut</th><th>Konum</th></tr>` + data.map(d => `<tr>
+      <td><b>${esc(d.cozunurluk || '?')}</b>${d.hdr ? `<div class="tech">${esc(d.hdr)}</div>` : ''}</td>
+      <td><a href="../#/eser/${d.eser_id}" target="_blank">${esc(d.eserler?.baslik || '–')}</a>${d.sezon_no ? ` <span class="m">S${String(d.sezon_no).padStart(2, '0')}E${String(d.bolum_no ?? 0).padStart(2, '0')}</span>` : ''}${d.ekstra ? ' <span class="m">(ekstra)</span>' : ''}
+        ${d.okuma_hatasi ? `<div class="uyari m">Okunamadı: ${esc(d.okuma_hatasi)}</div>` : ''}</td>
+      <td class="mono m">${esc([d.video_codec, d.bit_derinligi ? d.bit_derinligi + '-bit' : ''].filter(Boolean).join(' '))}</td>
+      <td class="m">${esc((d.ses || []).map(s => (s.dil || '??').toUpperCase() + (s.kanal ? ' ' + s.kanal : '')).join(', '))}</td>
+      <td class="m">${esc((d.altyazi || []).map(a => (a.dil || '?').toUpperCase()).join(', '))}</td>
+      <td class="m">${sure(d.sure_sn)}</td><td style="white-space:nowrap">${boyut(d.boyut)}</td>
+      <td><button class="cp" data-cp="${esc(yolTam(d))}">${esc(yolTam(d))}</button></td></tr>`).join('');
+    const sayfaSay = Math.ceil(count / 200);
+    $('.dsay', m).innerHTML = sayfaSay > 1 ? Array.from({ length: sayfaSay }, (_, i) => `<button class="chip${i == ds.sayfa ? ' on' : ''}" data-s="${i}">${i + 1}</button>`).join('') : '';
+  };
+  $('.dsay', m).onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ds.sayfa = +b.dataset.s; yukle(); } };
+  $('.dc', m).onchange = e => { ds.coz = e.target.value; ds.sayfa = 0; yukle(); };
+  let t; $('.dq', m).oninput = e => { clearTimeout(t); t = setTimeout(() => { ds.q = e.target.value.trim(); ds.sayfa = 0; yukle(); }, 300); };
+  yukle();
+}
+const yolTam = d => `${d.depolar?.son_harf ? d.depolar.son_harf + ':\\' : ''}${d.yol}`;
+document.addEventListener('click', e => {
+  const c = e.target.closest('.cp'); if (!c) return;
+  navigator.clipboard?.writeText(c.dataset.cp); const o = c.textContent; c.classList.add('done'); c.textContent = '✓ Kopyalandı';
+  setTimeout(() => { c.classList.remove('done'); c.textContent = o; }, 1400);
+});
+
+// Ses dili boş
+async function sesDili() {
+  const m = iskelet('ses');
+  const { data, error } = await sb.rpc('admin_ses_dili_bos');
+  if (error) { m.innerHTML = `<p class="bos">${esc(error.message)}</p>`; return; }
+  const klasorler = {};
+  for (const d of data) { const k = d.yol.split('\\').slice(0, -1).join('\\'); (klasorler[k] ||= []).push(d); }
+  const csv = () => {
+    const satir = ['Depo;Yol;Eser'].concat(data.map(d => [d.depo, yolTam({ yol: d.yol, depolar: { son_harf: d.son_harf } }), d.baslik || ''].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + satir.join('\r\n')], { type: 'text/csv' }));
+    a.download = 'ses-dili-bos.csv'; a.click();
+  };
+  m.innerHTML = `<p class="m" style="margin-bottom:10px">Ses parçasında dil etiketi olmayan <b>${sayi(data.length)}</b> dosya, ${sayi(Object.keys(klasorler).length)} klasörde. Düzelttikten sonra diski yeniden taratınca listeden düşer.</p>
+    <div class="satir" style="margin-bottom:10px"><button class="btn g csv">CSV indir</button></div>
+    ${Object.entries(klasorler).map(([k, l]) => `<details class="sea"><summary><span class="fn">📁 ${esc(k)}</span><span class="m">${l.length}</span></summary>
+      ${l.map(d => `<div class="ep"><button class="cp" data-cp="${esc(yolTam({ yol: d.yol, depolar: { son_harf: d.son_harf } }))}">${esc(d.yol.split('\\').pop())}</button>
+        <div class="m">${esc((d.ses || []).map(s => (s.dil || '??').toUpperCase() + ' ' + (s.codec || '')).join(', '))}</div></div>`).join('')}</details>`).join('')}`;
+  $('.csv', m).onclick = csv;
+}
+
+// Ayarlar
+async function ayarlar() {
+  const m = iskelet('ayar');
+  const { data } = await sb.from('admin_ayarlari').select('*');
+  const a = Object.fromEntries((data || []).map(r => [r.anahtar, r.deger]));
+  m.innerHTML = `<div class="sg"><div class="pn"><h3>TMDB API anahtarı</h3>
+      <p class="m" style="margin-bottom:8px">Eşleşme düzeltme ve İzlediklerim aramaları için. Sadece adminler görür.</p>
+      <input class="giris tk" type="password" autocomplete="off" value="${esc(a.tmdb_api_key || '')}" placeholder="32 karakterlik v3 anahtarı">
+      <div class="satir"><button class="btn tk-kaydet">Kaydet</button><span class="m tk-durum">${a.tmdb_api_key ? '<span class="ok">✓ kayıtlı</span>' : 'Kayıtlı değil'}</span></div></div>
+    <div class="pn"><h3>Oturum</h3><p class="m">${esc((await sb.auth.getUser()).data.user?.email || '')}</p></div></div>`;
+  $('.tk-kaydet', m).onclick = async () => {
+    const v = $('.tk', m).value.trim();
+    try {
+      TMDB_ANAHTAR = v; await tmdb('/configuration');
+      hataVarsa(await sb.from('admin_ayarlari').upsert({ anahtar: 'tmdb_api_key', deger: v }), 'Kaydedilemedi');
+      $('.tk-durum', m).innerHTML = '<span class="ok">✓ kayıtlı ve çalışıyor</span>';
+    } catch (e) { $('.tk-durum', m).innerHTML = `<span class="uyari">${esc(e.message)}</span>`; }
+  };
+}
+
+// ─── Giriş ───
+function girisEkrani(mesaj = '') {
+  ana.innerHTML = `<div class="giris-kutu"><div class="pn"><h3 style="font-size:16px;margin-bottom:6px">Yönetim paneli</h3>
+    <p class="m" style="margin-bottom:16px">Sadece yetkili Google hesapları girebilir.</p>
+    ${mesaj ? `<p class="uyari" style="margin-bottom:14px;font-size:13px">${mesaj}</p>` : ''}
+    <button class="gbtn"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Google ile giriş yap</button>
+    </div></div>`;
+  $('.gbtn', ana).onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+}
+
+const SAYFALAR = { ozet, esles: eslesmeler, izl: izlenenler, dosya: dosyalar, ses: sesDili, ayar: ayarlar };
+const yonlendir = () => (SAYFALAR[(location.hash.match(/^#\/(\w+)/) || [])[1]] || ozet)();
+
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return girisEkrani();
+  const { data: admin } = await sb.rpc('is_admin');
+  if (!admin) {
+    const eposta = session.user?.email || '';
+    await sb.auth.signOut();
+    return girisEkrani(`${esc(eposta)} bu panel için yetkili değil.`);
+  }
+  const [{ data: k }, { data: a }] = await Promise.all([
+    sb.from('kategoriler').select('*').order('sira'),
+    sb.from('admin_ayarlari').select('deger').eq('anahtar', 'tmdb_api_key').maybeSingle(),
+  ]);
+  KAT = k || [];
+  TMDB_ANAHTAR = a?.deger || '';
+  window.addEventListener('hashchange', yonlendir);
+  yonlendir();
+})();
