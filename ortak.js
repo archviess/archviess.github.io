@@ -28,15 +28,34 @@ const _dn = (() => { try { return new Intl.DisplayNames(['tr'], { type: 'languag
 export const dilAdi = k => !k ? '' : DIL[k] || (_dn && (() => { try { const a = _dn.of(k); return a && a != k ? a.charAt(0).toLocaleUpperCase('tr') + a.slice(1) : k.toUpperCase(); } catch { return k.toUpperCase(); } })()) || k.toUpperCase();
 // IMDb tarzı ad (tarayıcıdaki gosterim_adi ile aynı kural)
 const _sd = s => (s || '').normalize('NFKD').toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]/gu, '');
+const LATIN_DISI = /[^\u0000-\u024F\u1E00-\u1EFF\u2000-\u206F\s\d\P{L}]/u;
+const _KIRIL = Object.fromEntries([...'абвгдеёжзийклмнопрстуфхцчшщъыьэюяєіїґ'].map((h, i) => [h, ['a','b','v','g','d','e','yo','zh','z','i','y','k','l','m','n','o','p','r','s','t','u','f','kh','ts','ch','sh','shch','','y','','e','yu','ya','ye','i','yi','g'][i]]));
+function latinOzgun(d, en) {
+  const ozgun = (d.original_title || d.original_name || '').trim();
+  if (!LATIN_DISI.test(ozgun)) return ozgun;
+  const ulkeler = new Set([...(d.origin_country || []), ...(d.production_countries || []).map(u => u.iso_3166_1)]);
+  const alt = (d.alternative_titles?.titles || d.alternative_titles?.results || [])
+    .filter(a => a.title && !LATIN_DISI.test(a.title) && _sd(a.title) != _sd(en))
+    .map(a => ({ t: a.title, p: (/roma|translit/i.test(a.type || '') ? 2 : 0) + (ulkeler.has(a.iso_3166_1) ? 1 : 0) })).filter(a => a.p);
+  if (alt.length) return alt.sort((a, b) => b.p - a.p)[0].t;
+  let s = '';
+  for (const ch of ozgun) { const k = ch.toLowerCase(), t = _KIRIL[k]; if (t === undefined) { if (LATIN_DISI.test(ch)) return ''; s += ch; } else s += ch != k && t ? t[0].toUpperCase() + t.slice(1) : t; }
+  return s;
+}
 export function gosterimAdi(d, yerli = null) {
   const ozgun = (d.original_title || d.original_name || '').trim(), tr = (d.title || d.name || '').trim(), dil = d.original_language;
   const en = (() => { const l = (d.translations?.translations || []).filter(t => t.iso_639_1 == 'en').sort((a, b) => ({ US: 0, GB: 1 }[a.iso_3166_1] ?? 2) - ({ US: 0, GB: 1 }[b.iso_3166_1] ?? 2));
     for (const t of l) { const a = (t.data?.title || t.data?.name || '').trim(); if (a) return a; } return null; })();
   if (dil == 'tr' || yerli) return dil == 'tr' ? ozgun || tr : tr || ozgun;
   if (dil == 'en') return ozgun || en || tr;
+  const lz = LATIN_DISI.test(ozgun) ? latinOzgun(d, en) : ozgun;
+  if (!lz) return en || tr;
   if (!ozgun) return en || tr;
-  return en && !_sd(ozgun).includes(_sd(en)) ? `${en} (${ozgun})` : ozgun;
+  const ozgun2 = lz;
+  return en && !_sd(ozgun2).includes(_sd(en)) ? `${en} (${ozgun2})` : ozgun2;
 }
+const _ul = (() => { try { return new Intl.DisplayNames(['tr'], { type: 'region' }); } catch { return null; } })();
+export const ulkeAdi = k => !k ? '' : ULKE[k] || (() => { try { return _ul?.of(k) || k; } catch { return k; } })();
 export const ULKE = { TR: 'Türkiye', US: 'ABD', GB: 'Birleşik Krallık', FR: 'Fransa', DE: 'Almanya', JP: 'Japonya', KR: 'Güney Kore', CN: 'Çin', IN: 'Hindistan', IT: 'İtalya', ES: 'İspanya', CA: 'Kanada', AU: 'Avustralya', RU: 'Rusya', KZ: 'Kazakistan', TH: 'Tayland', ID: 'Endonezya', MX: 'Meksika', BR: 'Brezilya', IR: 'İran', NZ: 'Yeni Zelanda', IE: 'İrlanda', BE: 'Belçika', NL: 'Hollanda', SE: 'İsveç', DK: 'Danimarka', NO: 'Norveç', HK: 'Hong Kong', TW: 'Tayvan', LB: 'Lübnan', PH: 'Filipinler' };
 
 // Üst çubuk: logo, arama, rastgele, Telegram, Gmail, görünüm

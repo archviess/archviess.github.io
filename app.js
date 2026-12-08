@@ -1,4 +1,4 @@
-import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, rozetler, posterHtml, DIL, ULKE, dilAdi } from './ortak.js';
+import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, rozetler, posterHtml, DIL, ULKE, dilAdi, ulkeAdi } from './ortak.js';
 
 const SAYFA = 60;
 const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil';
@@ -253,7 +253,7 @@ async function detay(id) {
       <span class="m">${varOlan ? `${varOlan}/${top} bölüm` : `arşivde yok · TMDB'de ${top} bölüm`}</span></summary>
       ${varOlan ? `<div class="bar2"><i style="width:${Math.min(100, varOlan / Math.max(top, 1) * 100)}%"></i></div>` : ''}
       ${bolumler.map(bl => { const d = dos.find(x => x.bolum_no <= bl.no && (x.bolum_bitis || x.bolum_no) >= bl.no);
-        return `<div class="ep${bl.arsivde ? '' : ' yok'}">${bl.no}. ${esc(bl.ad || '')}${ADMIN && d ? `<div class="tech">${esc(teknik(d))}</div>` : ''}</div>`; }).join('')}
+        return `<div class="ep${bl.arsivde ? '' : ' yok'}">${bl.no}. ${esc(bl.ad || '')}${bl.sure_dk ? ` <span class="m">· ${dakika(bl.sure_dk)}</span>` : ''}${ADMIN && d ? `<div class="tech">${esc(teknik(d))}</div>` : ''}</div>`; }).join('')}
     </details>`;
   }).join('');
   const tg = (e.telegram_ogeleri || []).filter(t => !t.silindi).sort((a, b) => (a.sezon_no || 0) - (b.sezon_no || 0) || (a.bolum_no || 0) - (b.bolum_no || 0));
@@ -261,23 +261,42 @@ async function detay(id) {
   ana.innerHTML = `
     <div class="kapak" style="background-image:url('${resim(e.kapak_yolu, 'w1280')}')"></div>
     <div class="dd"><div>
-      <div class="dh"><div class="po${izlendi ? '" style="box-shadow:0 0 0 2.5px var(--gr)' : ''}">${posterHtml(e, 'w342')}${rozetler(e.konumlar, e.telegramda)}</div>
+      <div class="dh"><div class="po${izlendi ? '" style="box-shadow:0 0 0 2.5px var(--gr)' : ''}">${posterHtml(e, 'w500')}${rozetler(e.konumlar, e.telegramda)}</div>
         <div><a class="geri" href="#/">← Geri</a><h2>${esc(e.baslik)}</h2>
           <div class="m">${e.ozgun_baslik && !e.baslik.includes(e.ozgun_baslik) ? 'Orijinal ad: ' + esc(e.ozgun_baslik) + ' · ' : ''}${e.tr_baslik && e.tr_baslik != e.baslik && e.tr_baslik != e.ozgun_baslik ? 'Türkçe adı: ' + esc(e.tr_baslik) + ' · ' : ''}${yilYazi(e)}</div>
           <div><span class="tag">${esc(katAdi(e.kategori_id))}${e.yerli != null ? ' · ' + (e.yerli ? 'Yerli' : 'Yabancı') : ''}</span>${(e.turler || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${izlendi ? '<span class="tag g" title="İzlendi">✓</span>' : ''}</div>
-          <div class="puan">${e.tmdb_puan ? `★ ${e.tmdb_puan} <span class="m">TMDB</span>` : ''} ${e.imdb_puan ? `&nbsp;★ ${e.imdb_puan} <span class="m">IMDb</span>` : ''}</div></div></div>
+          <div class="puan">${e.tmdb_puan ? `★ ${e.tmdb_puan} <span class="m">TMDB</span>` : ''} ${e.imdb_puan ? `&nbsp;★ ${e.imdb_puan} <span class="m">IMDb</span>` : ''}${b.sure_dk ? ` <span class="m">&nbsp;· ${e.yapi == 'dizi' ? 'bölüm ' : ''}${dakika(b.sure_dk)}</span>` : ''}</div>
+          ${baglantilar(e)}</div></div>
       ${e.ozet ? `<div class="sh">Özet</div><p class="ozet">${esc(e.ozet)}${e.ozet_dil == 'en' ? ' <span class="m">(Türkçe özet yok)</span>' : ''}</p>` : ''}
       ${e.oduller ? `<div class="sh">Ödüller ve adaylıklar</div><p class="ozet">${esc(e.oduller)}</p>` : ''}
       ${sezonHtml ? `<div class="sh">Sezonlar</div>${sezonHtml}` : ''}
       ${tg.length ? `<div class="sh">Telegram videoları (${tg.length})</div><div class="pn">${tg.slice(0, 30).map(t => `<div class="fl"><span class="fn">${esc(t.dosya_adi)}</span></div>`).join('')}${tg.length > 30 ? `<div class="m" style="margin-top:6px">… ve ${tg.length - 30} video daha</div>` : ''}</div>` : ''}
-      ${(e.oyuncular || []).length ? `<div class="sh">Oyuncular</div><div class="cast">${e.oyuncular.map(o => `<div class="cu"><div class="av" style="${o.foto ? `background-image:url('${resim(o.foto, 'w185')}')` : ''}">${o.foto ? '' : esc((o.ad || '?').split(' ').map(x => x[0]).slice(0, 2).join(''))}</div>${esc(o.ad)}<small>${esc(o.rol || '')}</small></div>`).join('')}</div>` : ''}
+      ${kisiSerit('Oyuncular', e.oyuncular)}
+      ${kisiSerit('Kamera arkası', e.ekip)}
     </div>
-    <div><div class="pn" style="margin-top:96px"><h3>Bilgiler</h3>
-      ${[['Durum', b.durum], ['Yayıncı', (b.yayinci || []).join(', ')], ['Yapımcı', (b.yapimci || []).slice(0, 2).join(', ')], ['Orijinal dil', DIL[b.orijinal_dil] || b.orijinal_dil], ['Ülke', (b.ulkeler || []).map(u => ULKE[u] || u).join(', ')],
-         ['Sezon / bölüm', b.sezon_sayisi ? `${b.sezon_sayisi} / ${b.bolum_sayisi || '?'}` : ''], ['Süre', b.sure_dk ? b.sure_dk + ' dk' : ''], ['Seri', b.koleksiyon]]
+    <div><div class="pn bilgi-kutu"><h3>Bilgiler</h3>
+      ${[['Durum', b.durum], ['Yayıncı', (b.yayinci || []).join(', ')], ['Yapımcı', (b.yapimci || []).slice(0, 2).join(', ')], ['Orijinal dil', dilAdi(b.orijinal_dil)], ['Ülke', (b.ulkeler || []).map(ulkeAdi).join(', ')],
+         ['Sezon / bölüm', b.sezon_sayisi ? `${b.sezon_sayisi} / ${b.bolum_sayisi || '?'}` : ''], [e.yapi == 'dizi' ? 'Bölüm süresi' : 'Süre', b.sure_dk ? dakika(b.sure_dk) + (e.yapi == 'dizi' ? ' (ortalama)' : '') : ''], ['Seri', b.koleksiyon]]
          .filter(r => r[1]).map(r => `<div class="fl"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
       ${ADMIN ? adminKutusu(e, dosyalar, filmDosyasi, teknik) : ''}
     </div></div>`;
+}
+const dakika = dk => dk >= 60 ? `${Math.floor(dk / 60)} sa${dk % 60 ? ' ' + (dk % 60) + ' dk' : ''}` : `${dk} dk`;
+function kisiSerit(baslik, kisiler) {
+  if (!kisiler?.length) return '';
+  return `<div class="sh">${baslik}</div><div class="kisiler">${kisiler.map(o => `<div class="kisi">
+    <div class="kf">${o.foto ? `<img src="${resim(o.foto, 'w185')}" alt="" loading="lazy">` : `<span>${esc((o.ad || '?').split(' ').map(x => x[0]).slice(0, 2).join(''))}</span>`}</div>
+    <div class="ka"><b>${esc(o.ad)}</b><small>${esc(o.rol || '')}</small></div></div>`).join('')}</div>`;
+}
+function baglantilar(e) {
+  const ad = encodeURIComponent(e.ozgun_baslik || e.baslik);
+  const l = [
+    e.tmdb_id && ['TMDB', `https://www.themoviedb.org/${e.tmdb_tip}/${e.tmdb_id}`],
+    e.imdb_id && ['IMDb', `https://www.imdb.com/title/${e.imdb_id}/`],
+    e.tmdb_id && e.tmdb_tip == 'movie' && ['Letterboxd', `https://letterboxd.com/tmdb/${e.tmdb_id}/`],
+    (e.tmdb_id || e.imdb_id) && ['Rotten Tomatoes', `https://www.rottentomatoes.com/search?search=${ad}`],
+  ].filter(Boolean);
+  return l.length ? `<div class="baglar">${l.map(([a, u]) => `<a href="${u}" target="_blank" rel="noopener">${a} ↗</a>`).join('')}</div>` : '';
 }
 function adminKutusu(e, dosyalar, asil, teknik) {
   if (!dosyalar.length) return '';

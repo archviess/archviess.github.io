@@ -39,12 +39,36 @@ async function tmdbAra(ad, tip = 'multi', yil) {
 }
 const DURUM_TR = { 'Returning Series': 'Devam ediyor', Ended: 'Bitti', Canceled: 'İptal edildi', 'In Production': 'Yapımda', Released: 'Yayınlandı', Planned: 'Planlandı', 'Post Production': 'Post prodüksiyon' };
 async function tmdbDetay(tip, id) {
-  const d = await tmdb(`/${tip}/${id}`, { append_to_response: 'credits,external_ids,translations' });
+  const d = await tmdb(`/${tip}/${id}`, { append_to_response: 'credits,external_ids,translations,alternative_titles' });
   if (!d.overview) { try { d._ozet_en = (await tmdb(`/${tip}/${id}`, { language: 'en-US' })).overview; } catch { } }
+  try { d._posterler = (await tmdb(`/${tip}/${id}/images`, { include_image_language: [...new Set([d.original_language || 'en', 'en', 'null', 'tr'])].join(',') })).posters || []; } catch { d._posterler = []; }
   return d;
 }
+// Tarayıcıdaki poster_sec / ekip_listesi ile aynı kurallar
+function posterSec(d, yerli) {
+  const dil = d.original_language;
+  if (dil == 'tr' || yerli) return d.poster_path;
+  for (const h of [dil, 'en', null]) {
+    const u = (d._posterler || []).filter(p => (p.iso_639_1 ?? null) == h);
+    if (u.length) return u.sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.vote_count || 0) - (a.vote_count || 0))[0].file_path;
+  }
+  return d.poster_path;
+}
+const EKIP = { Director: 'Yönetmen', Creator: 'Yaratıcı', Screenplay: 'Senaryo', Writer: 'Senarist', Story: 'Hikâye', Novel: 'Roman', Characters: 'Karakterler', Producer: 'Yapımcı', 'Executive Producer': 'Yönetici yapımcı', 'Director of Photography': 'Görüntü yönetmeni', 'Original Music Composer': 'Müzik', Music: 'Müzik', Editor: 'Kurgu' };
+function ekipListesi(d) {
+  const sira = Object.keys(EKIP), k = new Map();
+  for (const c of [...(d.created_by || []).map(c => ({ ...c, job: 'Creator' })), ...(d.credits?.crew || [])]) {
+    if (!EKIP[c.job] || !c.id) continue;
+    const x = k.get(c.id) || { ad: c.name, foto: c.profile_path, g: [], s: 99 };
+    if (!x.g.includes(EKIP[c.job])) x.g.push(EKIP[c.job]);
+    x.s = Math.min(x.s, sira.indexOf(c.job)); x.foto ||= c.profile_path; k.set(c.id, x);
+  }
+  let yy = 0;
+  return [...k.values()].sort((a, b) => a.s - b.s).filter(x => !(x.g.length == 1 && x.g[0] == 'Yönetici yapımcı' && ++yy > 4))
+    .slice(0, 16).map(x => ({ ad: x.ad, foto: x.foto, rol: x.g.join(', ') }));
+}
 // Tarayıcıdaki _tmdb_alanlari ile aynı alanlar
-function tmdbAlanlari(d, tip) {
+function tmdbAlanlari(d, tip, yerli = null) {
   const tarih = d.release_date || d.first_air_date || '';
   const ulkeler = [...new Set([...(d.origin_country || []), ...(d.production_countries || []).map(u => u.iso_3166_1)])].sort();
   let ozet = (d.overview || '').trim(), ozet_dil = 'tr';
@@ -58,15 +82,15 @@ function tmdbAlanlari(d, tip) {
   for (const k in bilgiler) if (!bilgiler[k] || (Array.isArray(bilgiler[k]) && !bilgiler[k].length)) delete bilgiler[k];
   return {
     tmdb_tip: tip, tmdb_id: d.id,
-    baslik: gosterimAdi(d), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name,
+    baslik: gosterimAdi(d, yerli), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name,
     yil: /^\d{4}/.test(tarih) ? +tarih.slice(0, 4) : null,
     yil_bitis: tip == 'tv' && ['Ended', 'Canceled'].includes(d.status) && d.last_air_date ? +d.last_air_date.slice(0, 4) : null,
     ozet: ozet || null, ozet_dil: ozet ? ozet_dil : null,
-    poster_yolu: d.poster_path, kapak_yolu: d.backdrop_path,
+    poster_yolu: posterSec(d, yerli), kapak_yolu: d.backdrop_path,
     turler: (d.genres || []).map(g => g.name),
     tmdb_puan: d.vote_count ? Math.round(d.vote_average * 10) / 10 : null, tmdb_oy: d.vote_count || null,
     imdb_id: d.external_ids?.imdb_id || d.imdb_id || null,
-    bilgiler, oyuncular: (d.credits?.cast || []).slice(0, 15).map(o => ({ ad: o.name, rol: o.character, foto: o.profile_path })),
+    bilgiler, oyuncular: (d.credits?.cast || []).slice(0, 20).map(o => ({ ad: o.name, rol: o.character, foto: o.profile_path })), ekip: ekipListesi(d),
     _yerli: ulkeler.length ? ulkeler.includes('TR') : null,
   };
 }
@@ -88,7 +112,7 @@ async function eseriEsle(eserId, tip, tmdbId) {
   } else {
     const { data: e } = await sb.from('eserler').select('yerli,yapi').eq('id', eserId).single();
     const yapi = tip == 'tv' ? 'dizi' : e.yapi == 'tekil' ? 'tekil' : 'film';
-    if (e.yerli) a.baslik = gosterimAdi(d, true);
+    if (e.yerli) { a.baslik = gosterimAdi(d, true); a.poster_yolu = posterSec(d, true); }
     hataVarsa(await sb.from('eserler').update({ ...a, yapi, yerli: e.yerli ?? yerli, eslesme: 'elle', eslesme_guveni: 1 }).eq('id', eserId), 'Eser güncellenemedi');
     hataVarsa(await sb.from('sezonlar').delete().eq('eser_id', eserId), 'Eski sezonlar');
   }
@@ -250,14 +274,14 @@ async function izlenenler() {
         <td><button class="btn g ib iz-sil" data-id="${r.id}" title="Listeden çıkar">✕</button></td></tr>`).join('');
   };
   const izEkle = async (tip, tmdbId, kaynak) => {
-    const d = await tmdb(`/${tip}/${tmdbId}`, { append_to_response: 'translations' });
+    const d = await tmdbDetay(tip, tmdbId);
     const ulkeler = [...(d.origin_country || []), ...(d.production_countries || []).map(u => u.iso_3166_1)];
     const { data: e } = await sb.from('eserler').select('id,kategori_id,yerli').eq('tmdb_tip', tip).eq('tmdb_id', tmdbId).maybeSingle();
     const tarih = d.release_date || d.first_air_date || '';
     const satir = {
       eser_id: e?.id ?? null, tmdb_tip: tip, tmdb_id: tmdbId, kategori_id: e?.kategori_id ?? katId(tip == 'tv' ? 'dizi' : 'film'),
       baslik: gosterimAdi(d, e?.yerli), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name, yil: tarih ? +tarih.slice(0, 4) : null,
-      poster_yolu: d.poster_path, yerli: e?.yerli ?? (ulkeler.length ? ulkeler.includes('TR') : null),
+      poster_yolu: posterSec(d, e?.yerli), yerli: e?.yerli ?? (ulkeler.length ? ulkeler.includes('TR') : null),
       turler: (d.genres || []).map(g => g.name), orijinal_dil: d.original_language || null, kaynak,
     };
     const r = await sb.from('izlenenler').upsert(satir, { onConflict: 'tmdb_tip,tmdb_id', ignoreDuplicates: true });
