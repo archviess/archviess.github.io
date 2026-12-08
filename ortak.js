@@ -26,6 +26,17 @@ H.dataset.md = localStorage.getItem('mod') || 'dark';
 export const DIL = { tr: 'Türkçe', en: 'İngilizce', de: 'Almanca', fr: 'Fransızca', es: 'İspanyolca', it: 'İtalyanca', ja: 'Japonca', ko: 'Korece', zh: 'Çince', cn: 'Çince', ru: 'Rusça', ar: 'Arapça', hi: 'Hintçe', pt: 'Portekizce', fa: 'Farsça', th: 'Tayca', kk: 'Kazakça', id: 'Endonezce', pl: 'Lehçe', nl: 'Felemenkçe', sv: 'İsveççe', da: 'Danca', no: 'Norveççe', tl: 'Filipince' };
 const _dn = (() => { try { return new Intl.DisplayNames(['tr'], { type: 'language' }); } catch { return null; } })();
 export const dilAdi = k => !k ? '' : DIL[k] || (_dn && (() => { try { const a = _dn.of(k); return a && a != k ? a.charAt(0).toLocaleUpperCase('tr') + a.slice(1) : k.toUpperCase(); } catch { return k.toUpperCase(); } })()) || k.toUpperCase();
+// IMDb tarzı ad (tarayıcıdaki gosterim_adi ile aynı kural)
+const _sd = s => (s || '').normalize('NFKD').toLocaleLowerCase('en').replace(/[^\p{L}\p{N}]/gu, '');
+export function gosterimAdi(d) {
+  const ozgun = (d.original_title || d.original_name || '').trim(), tr = (d.title || d.name || '').trim(), dil = d.original_language;
+  const en = (() => { const l = (d.translations?.translations || []).filter(t => t.iso_639_1 == 'en').sort((a, b) => ({ US: 0, GB: 1 }[a.iso_3166_1] ?? 2) - ({ US: 0, GB: 1 }[b.iso_3166_1] ?? 2));
+    for (const t of l) { const a = (t.data?.title || t.data?.name || '').trim(); if (a) return a; } return null; })();
+  if (dil == 'tr') return ozgun || tr;
+  if (dil == 'en') return ozgun || en || tr;
+  if (!ozgun) return en || tr;
+  return en && _sd(en) != _sd(ozgun) ? `${en} (${ozgun})` : ozgun;
+}
 export const ULKE = { TR: 'Türkiye', US: 'ABD', GB: 'Birleşik Krallık', FR: 'Fransa', DE: 'Almanya', JP: 'Japonya', KR: 'Güney Kore', CN: 'Çin', IN: 'Hindistan', IT: 'İtalya', ES: 'İspanya', CA: 'Kanada', AU: 'Avustralya', RU: 'Rusya', KZ: 'Kazakistan', TH: 'Tayland', ID: 'Endonezya', MX: 'Meksika', BR: 'Brezilya', IR: 'İran', NZ: 'Yeni Zelanda', IE: 'İrlanda', BE: 'Belçika', NL: 'Hollanda', SE: 'İsveç', DK: 'Danimarka', NO: 'Norveç', HK: 'Hong Kong', TW: 'Tayvan', LB: 'Lübnan', PH: 'Filipinler' };
 
 // Üst çubuk: logo, arama, rastgele, Telegram, Gmail, görünüm

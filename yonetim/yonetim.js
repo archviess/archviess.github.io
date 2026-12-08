@@ -1,5 +1,5 @@
 // ARCHVIESS Arşiv: yönetim paneli (/yonetim). Herkese açık sayfada bağlantısı yoktur.
-import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, posterHtml } from '../ortak.js';
+import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, posterHtml, gosterimAdi } from '../ortak.js';
 
 const ust = ustCubuk({ arama: false, rastgele: false, admin: true });
 const ana = document.createElement('div');
@@ -39,7 +39,7 @@ async function tmdbAra(ad, tip = 'multi', yil) {
 }
 const DURUM_TR = { 'Returning Series': 'Devam ediyor', Ended: 'Bitti', Canceled: 'İptal edildi', 'In Production': 'Yapımda', Released: 'Yayınlandı', Planned: 'Planlandı', 'Post Production': 'Post prodüksiyon' };
 async function tmdbDetay(tip, id) {
-  const d = await tmdb(`/${tip}/${id}`, { append_to_response: 'credits,external_ids' });
+  const d = await tmdb(`/${tip}/${id}`, { append_to_response: 'credits,external_ids,translations' });
   if (!d.overview) { try { d._ozet_en = (await tmdb(`/${tip}/${id}`, { language: 'en-US' })).overview; } catch { } }
   return d;
 }
@@ -58,7 +58,7 @@ function tmdbAlanlari(d, tip) {
   for (const k in bilgiler) if (!bilgiler[k] || (Array.isArray(bilgiler[k]) && !bilgiler[k].length)) delete bilgiler[k];
   return {
     tmdb_tip: tip, tmdb_id: d.id,
-    baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name,
+    baslik: gosterimAdi(d), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name,
     yil: /^\d{4}/.test(tarih) ? +tarih.slice(0, 4) : null,
     yil_bitis: tip == 'tv' && ['Ended', 'Canceled'].includes(d.status) && d.last_air_date ? +d.last_air_date.slice(0, 4) : null,
     ozet: ozet || null, ozet_dil: ozet ? ozet_dil : null,
@@ -249,13 +249,13 @@ async function izlenenler() {
         <td><button class="btn g ib iz-sil" data-id="${r.id}" title="Listeden çıkar">✕</button></td></tr>`).join('');
   };
   const izEkle = async (tip, tmdbId, kaynak) => {
-    const d = await tmdb(`/${tip}/${tmdbId}`);
+    const d = await tmdb(`/${tip}/${tmdbId}`, { append_to_response: 'translations' });
     const ulkeler = [...(d.origin_country || []), ...(d.production_countries || []).map(u => u.iso_3166_1)];
     const { data: e } = await sb.from('eserler').select('id,kategori_id,yerli').eq('tmdb_tip', tip).eq('tmdb_id', tmdbId).maybeSingle();
     const tarih = d.release_date || d.first_air_date || '';
     const satir = {
       eser_id: e?.id ?? null, tmdb_tip: tip, tmdb_id: tmdbId, kategori_id: e?.kategori_id ?? katId(tip == 'tv' ? 'dizi' : 'film'),
-      baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name, yil: tarih ? +tarih.slice(0, 4) : null,
+      baslik: gosterimAdi(d), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name, yil: tarih ? +tarih.slice(0, 4) : null,
       poster_yolu: d.poster_path, yerli: e?.yerli ?? (ulkeler.length ? ulkeler.includes('TR') : null),
       turler: (d.genres || []).map(g => g.name), orijinal_dil: d.original_language || null, kaynak,
     };

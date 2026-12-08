@@ -33,7 +33,7 @@ function filtreUygula(q, tablo) {
   const f = durum.f;
   if (durum.kat) q = q.eq('kategori_id', durum.kat);
   if (durum.yerli !== null) q = q.eq('yerli', durum.yerli);
-  if (durum.q) q = tablo == 'eserler' ? q.ilike('arama', `%${sade(durum.q)}%`) : q.or(`baslik.ilike.%${durum.q.replace(/[,()]/g, ' ')}%,ozgun_baslik.ilike.%${durum.q.replace(/[,()]/g, ' ')}%`);
+  if (durum.q) q = tablo == 'eserler' ? q.ilike('arama', `%${sade(durum.q)}%`) : q.or(['baslik', 'ozgun_baslik', 'tr_baslik'].map(k => `${k}.ilike.%${durum.q.replace(/[,()%]/g, ' ')}%`).join(','));
   if (f.pmin) q = q.or(`imdb_puan.gte.${f.pmin},and(imdb_puan.is.null,tmdb_puan.gte.${f.pmin})`);
   if (f.pmax) q = q.or(`imdb_puan.lte.${f.pmax},and(imdb_puan.is.null,tmdb_puan.lte.${f.pmax})`);
   if (f.ymin) q = q.gte('yil', f.ymin);
@@ -263,7 +263,7 @@ async function detay(id) {
     <div class="dd"><div>
       <div class="dh"><div class="po${izlendi ? '" style="box-shadow:0 0 0 2.5px var(--gr)' : ''}">${posterHtml(e, 'w342')}${rozetler(e.konumlar, e.telegramda)}</div>
         <div><a class="geri" href="#/">← Geri</a><h2>${esc(e.baslik)}</h2>
-          <div class="m">${e.ozgun_baslik && e.ozgun_baslik != e.baslik ? 'Orijinal ad: ' + esc(e.ozgun_baslik) + ' · ' : ''}${yilYazi(e)}</div>
+          <div class="m">${e.ozgun_baslik && !e.baslik.includes(e.ozgun_baslik) ? 'Orijinal ad: ' + esc(e.ozgun_baslik) + ' · ' : ''}${e.tr_baslik && e.tr_baslik != e.baslik && e.tr_baslik != e.ozgun_baslik ? 'Türkçe adı: ' + esc(e.tr_baslik) + ' · ' : ''}${yilYazi(e)}</div>
           <div><span class="tag">${esc(katAdi(e.kategori_id))}${e.yerli != null ? ' · ' + (e.yerli ? 'Yerli' : 'Yabancı') : ''}</span>${(e.turler || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${izlendi ? '<span class="tag g" title="İzlendi">✓</span>' : ''}</div>
           <div class="puan">${e.tmdb_puan ? `★ ${e.tmdb_puan} <span class="m">TMDB</span>` : ''} ${e.imdb_puan ? `&nbsp;★ ${e.imdb_puan} <span class="m">IMDb</span>` : ''}</div></div></div>
       ${e.ozet ? `<div class="sh">Özet</div><p class="ozet">${esc(e.ozet)}${e.ozet_dil == 'en' ? ' <span class="m">(Türkçe özet yok)</span>' : ''}</p>` : ''}
