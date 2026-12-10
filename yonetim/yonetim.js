@@ -7,6 +7,7 @@ document.body.append(ana);
 
 let KAT = [];
 let TMDB_ANAHTAR = '';
+let OMDB_ANAHTAR = '';
 const katAdi = id => KAT.find(k => k.id == id)?.ad || '';
 const katId = slug => KAT.find(k => k.slug == slug)?.id;
 
@@ -30,6 +31,15 @@ async function tmdb(yol, params = {}) {
 }
 async function tmdbAra(ad, tip = 'multi', yil) {
   // TMDB bağlantısı veya "tv 196463" / "movie 123" yapıştırıldıysa doğrudan o kaydı getir
+  // IMDb bağlantısı/kimliği: önce TMDB'de karşılığını ara, yoksa OMDb (IMDb verisi)
+  const im = ad.match(/\b(tt\d{6,10})\b/);
+  if (im) {
+    const f = await tmdb(`/find/${im[1]}`, { external_source: 'imdb_id' });
+    const r = [...(f.movie_results || []).map(x => ({ ...x, media_type: 'movie' })), ...(f.tv_results || []).map(x => ({ ...x, media_type: 'tv' }))];
+    if (r.length) return r.map(x => ({ tip: x.media_type, id: x.id, ad: x.title || x.name, ozgun: x.original_title || x.original_name, yil: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path }));
+    const o = await omdb({ i: im[1] });
+    return [{ tip: 'imdb', id: o.imdbID, ad: o.Title, yil: (o.Year || '').slice(0, 4), poster: o.Poster && o.Poster != 'N/A' ? o.Poster : null }];
+  }
   const l = ad.match(/themoviedb\.org\/(movie|tv)\/(\d+)/) || ad.match(/^\s*(movie|tv|film|dizi)[\s:/-]+(\d+)\s*$/i);
   if (l) {
     const t = { film: 'movie', dizi: 'tv' }[l[1].toLowerCase()] || l[1].toLowerCase();
@@ -43,6 +53,40 @@ async function tmdbAra(ad, tip = 'multi', yil) {
   if (!r.length && yil) r = (await tmdb('/search/' + tip, { query: ad, include_adult: 'false' })).results || [];
   return r.filter(x => tip != 'multi' || x.media_type == 'movie' || x.media_type == 'tv')
     .map(x => ({ tip: x.media_type || tip, id: x.id, ad: x.title || x.name, ozgun: x.original_title || x.original_name, yil: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path }));
+}
+async function omdb(params) {
+  if (!OMDB_ANAHTAR) throw new Error('OMDb anahtarı yok (Ayarlar sekmesinden girin)');
+  const u = new URL('https://www.omdbapi.com/');
+  u.search = new URLSearchParams({ apikey: OMDB_ANAHTAR, plot: 'full', ...params });
+  const r = await fetch(u);
+  const j = await r.json();
+  if (j.Response == 'False') throw new Error('OMDb: ' + (j.Error || 'bulunamadı'));
+  return j;
+}
+const TUR_TR = { Documentary: 'Belgesel', Animation: 'Animasyon', Drama: 'Dram', Comedy: 'Komedi', History: 'Tarih', Biography: 'Biyografi', Adventure: 'Macera', Action: 'Aksiyon', Family: 'Aile', Music: 'Müzik', Musical: 'Müzikal', Sport: 'Spor', War: 'Savaş', Crime: 'Suç', Fantasy: 'Fantastik', 'Sci-Fi': 'Bilim-Kurgu', Thriller: 'Gerilim', Mystery: 'Gizem', Romance: 'Romantik', Horror: 'Korku', News: 'Haber', Short: 'Kısa', Western: 'Western', 'Reality-TV': 'Gerçeklik' };
+const DIL_KOD = { Turkish: 'tr', English: 'en', French: 'fr', German: 'de', Spanish: 'es', Italian: 'it', Japanese: 'ja', Korean: 'ko', Russian: 'ru', Arabic: 'ar', Persian: 'fa', Kurdish: 'ku', Greek: 'el', Portuguese: 'pt', Dutch: 'nl', Chinese: 'zh', Mandarin: 'zh', Hindi: 'hi', Azerbaijani: 'az', Kazakh: 'kk', Uzbek: 'uz', Pashto: 'ps', Swedish: 'sv', Danish: 'da', Norwegian: 'no', Polish: 'pl' };
+const liste = v => v && v != 'N/A' ? v.split(',').map(x => x.trim()).filter(Boolean) : [];
+// TMDB'de olmayan içeriği IMDb (OMDb) verisiyle doldur
+async function eseriImdbIleEsle(eserId, imdbId) {
+  const o = await omdb({ i: imdbId });
+  const { data: e } = await sb.from('eserler').select('yerli,yapi,bilgiler').eq('id', eserId).single();
+  const dil = DIL_KOD[liste(o.Language)[0]] || null;
+  const dk = parseInt(o.Runtime) || null;
+  const bilgiler = { ...(e.bilgiler || {}), kaynak: 'imdb', orijinal_dil: dil, ulkeler: liste(o.Country), sure_dk: dk, sure_kaynak: dk ? 'imdb' : undefined };
+  for (const k in bilgiler) if (bilgiler[k] == null || (Array.isArray(bilgiler[k]) && !bilgiler[k].length)) delete bilgiler[k];
+  const yon = liste(o.Director).map(ad => ({ ad, foto: null, rol: 'Yönetmen' }));
+  const yaz = liste(o.Writer).filter(ad => !liste(o.Director).includes(ad)).map(ad => ({ ad, foto: null, rol: 'Senarist' }));
+  hataVarsa(await sb.from('eserler').update({
+    tmdb_id: null, tmdb_tip: null, imdb_id: o.imdbID, baslik: o.Title, ozgun_baslik: o.Title,
+    yil: parseInt(o.Year) || null, ozet: o.Plot && o.Plot != 'N/A' ? o.Plot : null, ozet_dil: o.Plot && o.Plot != 'N/A' ? 'en' : null,
+    poster_yolu: o.Poster && o.Poster != 'N/A' ? o.Poster : null, turler: liste(o.Genre).map(g => TUR_TR[g] || g),
+    imdb_puan: parseFloat(o.imdbRating) || null, imdb_oy: parseInt((o.imdbVotes || '').replace(/,/g, '')) || null,
+    oduller: o.Awards && o.Awards != 'N/A' ? o.Awards : null, yapi: o.Type == 'series' ? 'dizi' : e.yapi == 'dizi' ? 'film' : e.yapi,
+    bilgiler, oyuncular: liste(o.Actors).map(ad => ({ ad, foto: null, rol: '' })), ekip: [...yon, ...yaz],
+    eslesme: 'elle', eslesme_guveni: 1,
+  }).eq('id', eserId), 'Kaydedilemedi');
+  hataVarsa(await sb.from('klasor_eslesmeleri').update({ elle: true, guven: 1 }).eq('eser_id', eserId), 'Klasör eşleşmesi');
+  await sb.rpc('admin_ozet_guncelle');
 }
 const DURUM_TR = { 'Returning Series': 'Devam ediyor', Ended: 'Bitti', Canceled: 'İptal edildi', 'In Production': 'Yapımda', Released: 'Yayınlandı', Planned: 'Planlandı', 'Post Production': 'Post prodüksiyon' };
 async function tmdbDetay(tip, id) {
@@ -201,11 +245,12 @@ async function eslesmeler() {
     try {
       if (aday) {
         satir.style.opacity = .5;
-        await eseriEsle(id, aday.dataset.tip, +aday.dataset.tmdb);
+        if (aday.dataset.tip == 'imdb') await eseriImdbIleEsle(id, aday.dataset.tmdb);
+        else await eseriEsle(id, aday.dataset.tip, +aday.dataset.tmdb);
         bildir('Eşleşme kaydedildi'); yukle();
       } else if (e.target.closest('.ara-btn')) {
         const inp = $('.tq', satir); const ad = inp.value.trim(); if (!ad) return;
-        const link = /themoviedb\.org\//.test(ad);
+        const link = /themoviedb\.org\/|\btt\d{6,10}\b/.test(ad);
         const yil = link ? null : (ad.match(/\b(19|20)\d{2}\b/) || [])[0];
         const sonuc = await tmdbAra(link ? ad : ad.replace(/\b(19|20)\d{2}\b/, '').trim(), 'multi', yil);
         $('.adaylar', satir).innerHTML = sonuc.slice(0, 12).map(adayHtml).join('') || '<span class="m">Sonuç yok</span>';
@@ -229,7 +274,7 @@ async function eslesmeler() {
 }
 const adayHtml = a => `<button class="aday" data-tip="${a.tip}" data-tmdb="${a.id}" title="${esc(a.ozgun || a.ad)}">
   <div class="po">${posterHtml({ poster_yolu: a.poster, baslik: a.ad }, 'w154')}</div>
-  <div class="t" style="font-size:11px">${esc(a.ad)}</div><div class="m">${esc(a.yil || '?')} · ${a.tip == 'tv' ? 'Dizi' : 'Film'}</div></button>`;
+  <div class="t" style="font-size:11px">${esc(a.ad)}</div><div class="m">${esc(a.yil || '?')} · ${a.tip == 'imdb' ? 'IMDb' : a.tip == 'tv' ? 'Dizi' : 'Film'}</div></button>`;
 function esSatiri(e) {
   const k = e.klasor_eslesmeleri || [];
   const adaylar = k.flatMap(x => x.adaylar || []).filter((a, i, l) => l.findIndex(b => b.id == a.id && b.tip == a.tip) == i)
@@ -243,7 +288,7 @@ function esSatiri(e) {
         ${e.tmdb_id ? `<a class="m" href="https://www.themoviedb.org/${e.tmdb_tip}/${e.tmdb_id}" target="_blank" rel="noopener">TMDB ↗</a>` : ''}</div>
       ${k.map(x => `<div class="kl">📁 ${esc(x.klasor)}</div>`).join('')}
       <div class="adaylar">${adaylar.map(adayHtml).join('')}</div>
-      <div class="satir"><input class="tq" type="search" value="${esc(aramaAdi)}" placeholder="Ad + yıl ya da TMDB bağlantısı"><button class="btn g ara-btn">TMDB'de ara</button>
+      <div class="satir"><input class="tq" type="search" value="${esc(aramaAdi)}" placeholder="Ad + yıl, TMDB ya da IMDb bağlantısı"><button class="btn g ara-btn">TMDB'de ara</button>
         ${e.eslesme != 'elle' || e.tmdb_id ? `<button class="btn g yok-btn" title="TMDB'de yok, klasör adıyla kalsın">TMDB'de yok</button>` : ''}</div>
       <div class="satir">
         <select data-alan="kategori_id">${KAT.map(c => `<option value="${c.id}"${c.id == e.kategori_id ? ' selected' : ''}>${esc(c.ad)}</option>`).join('')}</select>
@@ -432,6 +477,10 @@ async function ayarlar() {
       <p class="m" style="margin-bottom:8px">Eşleşme düzeltme ve İzlediklerim aramaları için. Sadece adminler görür.</p>
       <input class="giris tk" type="password" autocomplete="off" value="${esc(a.tmdb_api_key || '')}" placeholder="32 karakterlik v3 anahtarı">
       <div class="satir"><button class="btn tk-kaydet">Kaydet</button><span class="m tk-durum">${a.tmdb_api_key ? '<span class="ok">✓ kayıtlı</span>' : 'Kayıtlı değil'}</span></div></div>
+    <div class="pn"><h3>OMDb API anahtarı</h3>
+      <p class="m" style="margin-bottom:8px">TMDB'de olmayan içerikleri IMDb verisiyle eşleştirmek için. Eşleşmeler sekmesinde IMDb bağlantısı yapıştırın.</p>
+      <input class="giris ok-anahtar" type="password" autocomplete="off" value="${esc(a.omdb_api_key || '')}" placeholder="8 karakterlik anahtar">
+      <div class="satir"><button class="btn ok-kaydet">Kaydet</button><span class="m ok-durum">${a.omdb_api_key ? '<span class="ok">✓ kayıtlı</span>' : 'Kayıtlı değil'}</span></div></div>
     <div class="pn"><h3>Oturum</h3><p class="m">${esc((await sb.auth.getUser()).data.user?.email || '')}</p></div></div>`;
   $('.tk-kaydet', m).onclick = async () => {
     const v = $('.tk', m).value.trim();
@@ -442,6 +491,16 @@ async function ayarlar() {
     } catch (e) { $('.tk-durum', m).innerHTML = `<span class="uyari">${esc(e.message)}</span>`; }
   };
 }
+
+document.addEventListener('click', async ev => {
+  if (!ev.target.closest('.ok-kaydet')) return;
+  const v = $('.ok-anahtar').value.trim(), d = $('.ok-durum');
+  try {
+    OMDB_ANAHTAR = v; await omdb({ i: 'tt0111161' });
+    hataVarsa(await sb.from('admin_ayarlari').upsert({ anahtar: 'omdb_api_key', deger: v }), 'Kaydedilemedi');
+    d.innerHTML = '<span class="ok">✓ kayıtlı ve çalışıyor</span>';
+  } catch (e) { d.innerHTML = `<span class="uyari">${esc(e.message)}</span>`; }
+});
 
 // ─── Giriş ───
 function girisEkrani(mesaj = '') {
@@ -467,10 +526,11 @@ const yonlendir = () => (SAYFALAR[(location.hash.match(/^#\/(\w+)/) || [])[1]] |
   }
   const [{ data: k }, { data: a }] = await Promise.all([
     sb.from('kategoriler').select('*').order('sira'),
-    sb.from('admin_ayarlari').select('deger').eq('anahtar', 'tmdb_api_key').maybeSingle(),
+    sb.from('admin_ayarlari').select('anahtar,deger').in('anahtar', ['tmdb_api_key', 'omdb_api_key']),
   ]);
   KAT = k || [];
-  TMDB_ANAHTAR = a?.deger || '';
+  const ay = Object.fromEntries((a || []).map(r => [r.anahtar, r.deger]));
+  TMDB_ANAHTAR = ay.tmdb_api_key || ''; OMDB_ANAHTAR = ay.omdb_api_key || '';
   window.addEventListener('hashchange', yonlendir);
   yonlendir();
 })();
