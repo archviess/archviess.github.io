@@ -42,7 +42,9 @@ function latinOzgun(d, en) {
   for (const ch of ozgun) { const k = ch.toLowerCase(), t = _KIRIL[k]; if (t === undefined) { if (LATIN_DISI.test(ch)) return ''; s += ch; } else s += ch != k && t ? t[0].toUpperCase() + t.slice(1) : t; }
   return s;
 }
-export function gosterimAdi(d, yerli = null) {
+export const tirnaksiz = a => (a || '').replace(/^\s*["“”„«»'‘’]\s*(.+?)\s*["“”«»'‘’]\s*$/, '$1');
+export function gosterimAdi(d, yerli = null) { return tirnaksiz(_gosterimAdi(d, yerli)); }
+function _gosterimAdi(d, yerli = null) {
   const ozgun = (d.original_title || d.original_name || '').trim(), tr = (d.title || d.name || '').trim(), dil = d.original_language;
   const en = (() => { const l = (d.translations?.translations || []).filter(t => t.iso_639_1 == 'en').sort((a, b) => ({ US: 0, GB: 1 }[a.iso_3166_1] ?? 2) - ({ US: 0, GB: 1 }[b.iso_3166_1] ?? 2));
     for (const t of l) { const a = (t.data?.title || t.data?.name || '').trim(); if (a) return a; } return null; })();
