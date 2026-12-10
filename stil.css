@@ -176,3 +176,5 @@ td .po{width:34px}
 @media (hover:hover){.baglar a:hover{border-color:var(--ac);color:var(--ac)}}
 .bilgi-kutu{margin-top:96px}
 @media (max-width:860px){.bilgi-kutu{margin-top:8px}}
+
+.tag.pl{border-color:#b28cff;color:#b28cff}

@@ -1,7 +1,7 @@
 import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, rozetler, posterHtml, DIL, ULKE, dilAdi, ulkeAdi } from './ortak.js';
 
 const SAYFA = 60;
-const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil';
+const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil,platformlar:bilgiler->platformlar';
 const TURLER = ['Aksiyon', 'Macera', 'Animasyon', 'Komedi', 'Suç', 'Belgesel', 'Dram', 'Aile', 'Fantastik', 'Tarih', 'Korku', 'Gizem', 'Romantik', 'Bilim-Kurgu', 'Gerilim', 'Savaş'];
 const SEKMELER = [['arsiv', 'Arşiv'], ['izl', "Archviess'in İzledikleri"], ['tg', 'Telegram']];
 
@@ -22,7 +22,7 @@ function kaydet() { sessionStorage.setItem('liste', JSON.stringify(durum)); }
 
 function kart(e, { izlendi = false, gitti = false } = {}) {
   const dil = e.orijinal_dil && e.orijinal_dil != 'tr' ? dilAdi(e.orijinal_dil) : '';
-  const alt = [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, katAdi(e.kategori_id)].filter(Boolean).join(' · ');
+  const alt = (e.platformlar?.length ? [yilYazi(e), e.platformlar.join(', ')] : [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, katAdi(e.kategori_id)]).filter(Boolean).join(' · ');
   return `<a class="it${izlendi ? ' w' : ''}${gitti ? ' gone' : ''}" href="#/eser/${e.id}">
     <div class="po">${posterHtml(e)}${durum.sekme == 'tg' ? rozetler([], true) : rozetler(e.konumlar)}</div>
     <div class="x"><div class="t">${esc(e.baslik)}</div><div class="m">${esc(alt)}</div></div></a>`;
@@ -264,7 +264,7 @@ async function detay(id) {
       <div class="dh"><div class="po${izlendi ? '" style="box-shadow:0 0 0 2.5px var(--gr)' : ''}">${posterHtml(e, 'w500')}${rozetler(e.konumlar, e.telegramda)}</div>
         <div><a class="geri" href="#/">← Geri</a><h2>${esc(e.baslik)}</h2>
           <div class="m">${e.ozgun_baslik && !e.baslik.includes(e.ozgun_baslik) ? 'Orijinal ad: ' + esc(e.ozgun_baslik) + ' · ' : ''}${e.tr_baslik && e.tr_baslik != e.baslik && e.tr_baslik != e.ozgun_baslik ? 'Türkçe adı: ' + esc(e.tr_baslik) + ' · ' : ''}${yilYazi(e)}</div>
-          <div><span class="tag">${esc(katAdi(e.kategori_id))}${e.yerli != null ? ' · ' + (e.yerli ? 'Yerli' : 'Yabancı') : ''}</span>${(e.turler || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${izlendi ? '<span class="tag g" title="İzlendi">✓</span>' : ''}</div>
+          <div><span class="tag">${esc(katAdi(e.kategori_id))}${e.yerli != null ? ' · ' + (e.yerli ? 'Yerli' : 'Yabancı') : ''}</span>${(e.turler || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}${(b.platformlar || []).map(t => `<span class="tag pl">${esc(t)}</span>`).join('')}${izlendi ? '<span class="tag g" title="İzlendi">✓</span>' : ''}</div>
           <div class="puan">${e.tmdb_puan ? `★ ${e.tmdb_puan} <span class="m">TMDB</span>` : ''} ${e.imdb_puan ? `&nbsp;★ ${e.imdb_puan} <span class="m">IMDb</span>` : ''}${b.sure_dk ? ` <span class="m">&nbsp;· ${e.yapi == 'dizi' ? 'bölüm ' : ''}${dakika(b.sure_dk)}</span>` : ''}</div>
           ${baglantilar(e)}</div></div>
       ${e.ozet ? `<div class="sh">Özet</div><p class="ozet">${esc(e.ozet)}${e.ozet_dil == 'en' ? ' <span class="m">(Türkçe özet yok)</span>' : ''}</p>` : ''}
