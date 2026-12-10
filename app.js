@@ -171,7 +171,7 @@ function filtrePaneli() {
     <div class="fr"><span>Yıl</span><div class="chips">${ch('y', '-1990', '1990 ve öncesi', f.ymax == 1990)}${[1990, 2000, 2010, 2020].map(n => ch('y', n, n + '+', f.ymin == n)).join('')}</div></div>
     <div class="fr"><span>Orijinal dil</span><div class="chips dil-sec"><span class="m">Yükleniyor…</span></div></div>
     <div class="fr"><span>Tür</span><div class="chips">${TURLER.map(t => ch('t', t, t, f.tur == t)).join('')}</div></div>
-    ${durum.sekme == 'arsiv' ? `<div class="fr"><span>Konum</span><div class="chips">${ch('k', 'drive', 'Drive', f.konum == 'drive')}${ch('k', 'harddisk', 'Harddisk', f.konum == 'harddisk')}</div></div>` : ''}
+    ${durum.sekme == 'arsiv' ? `<div class="fr"><span>Konum</span><div class="chips">${ch('k', 'drive', 'Drive', f.konum == 'drive')}${ch('k', 'harddisk', 'Harddisk', f.konum == 'harddisk')}${ch('k', 'kutuphane', 'Oyun kütüphanesi', f.konum == 'kutuphane')}</div></div>` : ''}
     <button class="btn uygula">Uygula</button> <button class="btn g temizle">Temizle</button>`);
   sb.rpc('diller', { sekme: durum.sekme }).then(({ data }) => {
     const l = data || [];
@@ -276,7 +276,8 @@ async function detay(id) {
     </div>
     <div><div class="pn bilgi-kutu"><h3>Bilgiler</h3>
       ${[['Durum', b.durum], ['Yayıncı', (b.yayinci || []).join(', ')], ['Yapımcı', (b.yapimci || []).slice(0, 2).join(', ')], ['Orijinal dil', dilAdi(b.orijinal_dil)], ['Ülke', (b.ulkeler || []).map(ulkeAdi).join(', ')],
-         ['Sezon / bölüm', b.sezon_sayisi ? `${b.sezon_sayisi} / ${b.bolum_sayisi || '?'}` : ''], [e.yapi == 'dizi' ? 'Bölüm süresi' : 'Süre', b.sure_dk ? dakika(b.sure_dk) + (e.yapi == 'dizi' ? ' (ortalama)' : '') : ''], ['Seri', b.koleksiyon]]
+         ['Sezon / bölüm', b.sezon_sayisi ? `${b.sezon_sayisi} / ${b.bolum_sayisi || '?'}` : ''], [e.yapi == 'dizi' ? 'Bölüm süresi' : 'Süre', b.sure_dk ? dakika(b.sure_dk) + (e.yapi == 'dizi' ? ' (ortalama)' : '') : ''], ['Seri', b.koleksiyon], ['Platform', (b.platformlar || []).join(', ')], ['Geliştirici', (b.gelistirici || []).join(', ')],
+         ['Yayıncı', (b.oyun_yayinci || []).join(', ')], ['Eleştirmen puanı', b.elestirmen_puani ? b.elestirmen_puani + ' / 100' : '']]
          .filter(r => r[1]).map(r => `<div class="fl"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
       ${ADMIN ? adminKutusu(e, dosyalar, filmDosyasi, teknik) : ''}
     </div></div>`;

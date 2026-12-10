@@ -109,7 +109,7 @@ export function rozetler(konumlar = [], telegram = false) {
   const r = [...(konumlar || [])];
   if (telegram) r.push('telegram');
   if (!r.length) return '';
-  return `<span class="rz">${r.map(k => `<span title="${k == 'drive' ? 'Drive' : k == 'harddisk' ? 'Harddisk' : 'Telegram'}"><svg><use href="#${k}"/></svg></span>`).join('')}</span>`;
+  return `<span class="rz">${r.map(k => `<span title="${{ drive: 'Drive', harddisk: 'Harddisk', telegram: 'Telegram', kutuphane: 'Oyun kütüphanesi' }[k] || k}"><svg><use href="#${k}"/></svg></span>`).join('')}</span>`;
 }
 
 export function posterHtml(e, boyutu = 'w342') {
