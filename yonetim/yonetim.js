@@ -337,7 +337,10 @@ async function izlenenler() {
       poster_yolu: posterSec(d, e?.yerli), yerli: e?.yerli ?? (ulkeler.length ? ulkeler.includes('TR') : null),
       turler: (d.genres || []).map(g => g.name), orijinal_dil: d.original_language || null, kaynak,
     };
-    const r = await sb.from('izlenenler').upsert(satir, { onConflict: 'tmdb_tip,tmdb_id', ignoreDuplicates: true });
+    // Benzersiz indeks kısmi (tmdb_id boş olmayanlar) olduğu için upsert/on conflict kullanılamıyor: önce var mı bak
+    const { data: varMi } = await sb.from('izlenenler').select('id').eq('tmdb_tip', tip).eq('tmdb_id', tmdbId).maybeSingle();
+    if (varMi) return;
+    const r = await sb.from('izlenenler').insert(satir);
     if (r.error) throw r.error;
   };
 
