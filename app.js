@@ -45,11 +45,11 @@ function filtreUygula(q, tablo) {
 }
 function sirala(q) {
   switch (durum.sira) {
-    case 'yilyeni': return q.order('yil', { ascending: false, nullsFirst: false }).order('baslik');
-    case 'yileski': return q.order('yil', { ascending: true, nullsFirst: false }).order('baslik');
+    case 'yilyeni': return q.order('yil', { ascending: false, nullsFirst: false }).order('siralama_adi');
+    case 'yileski': return q.order('yil', { ascending: true, nullsFirst: false }).order('siralama_adi');
     case 'puan': return q.order('imdb_puan', { ascending: false, nullsFirst: false }).order('tmdb_puan', { ascending: false, nullsFirst: false });
     case 'yeni': return q.order(durum.sekme == 'izl' ? 'olusturma' : 'eklenme', { ascending: false });
-    default: return q.order('baslik');
+    default: return q.order('siralama_adi');
   }
 }
 async function sayfaGetir(n) {
