@@ -225,7 +225,7 @@ async function eslesmeler() {
   $('.ef', m).value = es.filtre; $('.ek', m).value = es.kat;
   const yukle = async () => {
     let q = sb.from('eserler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,yapi,yerli,gizli,eslesme,eslesme_guveni,tmdb_id,tmdb_tip,klasor_eslesmeleri(klasor,ad,yil,adaylar,guven)', { count: 'exact' });
-    if (es.filtre == 'bekleyen') q = q.in('eslesme', ['belirsiz', 'yok']).neq('kategori_id', katId('pc-oyun'));
+    if (es.filtre == 'bekleyen') q = q.in('eslesme', ['belirsiz', 'yok']).eq('arsivde', true).neq('kategori_id', katId('pc-oyun'));
     if (es.filtre == 'dusuk') q = q.eq('eslesme', 'otomatik').lt('eslesme_guveni', 0.86);
     if (es.filtre == 'elle') q = q.eq('eslesme', 'elle');
     if (es.kat) q = q.eq('kategori_id', es.kat);

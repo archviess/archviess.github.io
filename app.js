@@ -277,7 +277,8 @@ async function detay(id) {
     <div><div class="pn bilgi-kutu"><h3>Bilgiler</h3>
       ${[['Durum', b.durum], ['Yayıncı', (b.yayinci || []).join(', ')], ['Yapımcı', (b.yapimci || []).slice(0, 2).join(', ')], ['Orijinal dil', dilAdi(b.orijinal_dil)], ['Ülke', (b.ulkeler || []).map(ulkeAdi).join(', ')],
          ['Sezon / bölüm', b.sezon_sayisi ? `${b.sezon_sayisi} / ${b.bolum_sayisi || '?'}` : ''], [e.yapi == 'dizi' ? 'Bölüm süresi' : 'Süre', b.sure_dk ? dakika(b.sure_dk) + (e.yapi == 'dizi' ? ' (ortalama)' : '') : ''], ['Seri', b.koleksiyon], ['Platform', (b.platformlar || []).join(', ')], ['Geliştirici', (b.gelistirici || []).join(', ')],
-         ['Yayıncı', (b.oyun_yayinci || []).join(', ')], ['Eleştirmen puanı', b.elestirmen_puani ? b.elestirmen_puani + ' / 100' : '']]
+         ['Yayıncı', (b.oyun_yayinci || []).join(', ')], ['Eleştirmen puanı', b.elestirmen_puani ? b.elestirmen_puani + ' / 100' : ''],
+         ['IGDB puanı', b.igdb_puan ? `${b.igdb_puan} / 100${b.igdb_oy ? ` (${sayi(b.igdb_oy)} oy)` : ''}` : ''], ['Tema', (b.temalar || []).join(', ')], ['Oyun modu', (b.oyun_modlari || []).join(', ')]]
          .filter(r => r[1]).map(r => `<div class="fl"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
       ${ADMIN ? adminKutusu(e, dosyalar, filmDosyasi, teknik) : ''}
     </div></div>`;
@@ -296,6 +297,8 @@ function baglantilar(e) {
     e.imdb_id && ['IMDb', `https://www.imdb.com/title/${e.imdb_id}/`],
     e.tmdb_id && e.tmdb_tip == 'movie' && ['Letterboxd', `https://letterboxd.com/tmdb/${e.tmdb_id}/`],
     (e.tmdb_id || e.imdb_id) && ['Rotten Tomatoes', `https://www.rottentomatoes.com/search?search=${ad}`],
+    e.bilgiler?.igdb_url && ['IGDB', e.bilgiler.igdb_url],
+    e.bilgiler?.steam_appid && ['Steam', `https://store.steampowered.com/app/${e.bilgiler.steam_appid}/`],
   ].filter(Boolean);
   return l.length ? `<div class="baglar">${l.map(([a, u]) => `<a href="${u}" target="_blank" rel="noopener">${a} ↗</a>`).join('')}</div>` : '';
 }
