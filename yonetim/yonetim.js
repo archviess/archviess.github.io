@@ -29,6 +29,13 @@ async function tmdb(yol, params = {}) {
   return r.json();
 }
 async function tmdbAra(ad, tip = 'multi', yil) {
+  // TMDB bağlantısı veya "tv 196463" / "movie 123" yapıştırıldıysa doğrudan o kaydı getir
+  const l = ad.match(/themoviedb\.org\/(movie|tv)\/(\d+)/) || ad.match(/^\s*(movie|tv|film|dizi)[\s:/-]+(\d+)\s*$/i);
+  if (l) {
+    const t = { film: 'movie', dizi: 'tv' }[l[1].toLowerCase()] || l[1].toLowerCase();
+    const x = await tmdb(`/${t}/${l[2]}`);
+    return [{ tip: t, id: x.id, ad: x.title || x.name, ozgun: x.original_title || x.original_name, yil: (x.release_date || x.first_air_date || '').slice(0, 4), poster: x.poster_path }];
+  }
   const p = { query: ad, include_adult: 'false' };
   if (yil && tip == 'movie') p.year = yil;
   if (yil && tip == 'tv') p.first_air_date_year = yil;
@@ -198,8 +205,9 @@ async function eslesmeler() {
         bildir('Eşleşme kaydedildi'); yukle();
       } else if (e.target.closest('.ara-btn')) {
         const inp = $('.tq', satir); const ad = inp.value.trim(); if (!ad) return;
-        const yil = (ad.match(/\b(19|20)\d{2}\b/) || [])[0];
-        const sonuc = await tmdbAra(ad.replace(/\b(19|20)\d{2}\b/, '').trim(), 'multi', yil);
+        const link = /themoviedb\.org\//.test(ad);
+        const yil = link ? null : (ad.match(/\b(19|20)\d{2}\b/) || [])[0];
+        const sonuc = await tmdbAra(link ? ad : ad.replace(/\b(19|20)\d{2}\b/, '').trim(), 'multi', yil);
         $('.adaylar', satir).innerHTML = sonuc.slice(0, 12).map(adayHtml).join('') || '<span class="m">Sonuç yok</span>';
       } else if (e.target.closest('.yok-btn')) {
         hataVarsa(await sb.from('eserler').update({ eslesme: 'elle', eslesme_guveni: null }).eq('id', id), 'Kaydedilemedi');
@@ -235,7 +243,7 @@ function esSatiri(e) {
         ${e.tmdb_id ? `<a class="m" href="https://www.themoviedb.org/${e.tmdb_tip}/${e.tmdb_id}" target="_blank" rel="noopener">TMDB ↗</a>` : ''}</div>
       ${k.map(x => `<div class="kl">📁 ${esc(x.klasor)}</div>`).join('')}
       <div class="adaylar">${adaylar.map(adayHtml).join('')}</div>
-      <div class="satir"><input class="tq" type="search" value="${esc(aramaAdi)}" placeholder="TMDB'de ara (ad + yıl)"><button class="btn g ara-btn">TMDB'de ara</button>
+      <div class="satir"><input class="tq" type="search" value="${esc(aramaAdi)}" placeholder="Ad + yıl ya da TMDB bağlantısı"><button class="btn g ara-btn">TMDB'de ara</button>
         ${e.eslesme != 'elle' || e.tmdb_id ? `<button class="btn g yok-btn" title="TMDB'de yok, klasör adıyla kalsın">TMDB'de yok</button>` : ''}</div>
       <div class="satir">
         <select data-alan="kategori_id">${KAT.map(c => `<option value="${c.id}"${c.id == e.kategori_id ? ' selected' : ''}>${esc(c.ad)}</option>`).join('')}</select>
