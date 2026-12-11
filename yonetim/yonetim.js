@@ -90,7 +90,7 @@ async function eseriImdbIleEsle(eserId, imdbId) {
 }
 const DURUM_TR = { 'Returning Series': 'Devam ediyor', Ended: 'Bitti', Canceled: 'İptal edildi', 'In Production': 'Yapımda', Released: 'Yayınlandı', Planned: 'Planlandı', 'Post Production': 'Post prodüksiyon' };
 async function tmdbDetay(tip, id) {
-  const d = await tmdb(`/${tip}/${id}`, { append_to_response: 'credits,external_ids,translations,alternative_titles' });
+  const d = await tmdb(`/${tip}/${id}`, { append_to_response: 'credits,external_ids,translations,alternative_titles' + (tip == 'movie' ? ',release_dates' : '') });
   if (!d.overview) { try { d._ozet_en = (await tmdb(`/${tip}/${id}`, { language: 'en-US' })).overview; } catch { } }
   try { d._posterler = (await tmdb(`/${tip}/${id}/images`, { include_image_language: [...new Set([d.original_language || 'en', 'en', 'null', 'tr'])].join(',') })).posters || []; } catch { d._posterler = []; }
   return d;
@@ -118,6 +118,12 @@ function ekipListesi(d) {
   return [...k.values()].sort((a, b) => a.s - b.s).filter(x => !(x.g.length == 1 && x.g[0] == 'Yönetici yapımcı' && ++yy > 4))
     .slice(0, 16).map(x => ({ ad: x.ad, foto: x.foto, rol: x.g.join(', ') }));
 }
+// Filmlerde en erken gösterim yılı (festival dahil, IMDb gibi); ana tarihten en fazla 5 yıl geri
+function enErkenYil(d, yil) {
+  const l = (d.release_dates?.results || []).flatMap(u => u.release_dates || []).map(r => +(r.release_date || '').slice(0, 4)).filter(Boolean);
+  if (!l.length) return yil;
+  return yil ? Math.max(Math.min(...l, yil), yil - 5) : Math.min(...l);
+}
 // Tarayıcıdaki _tmdb_alanlari ile aynı alanlar
 function tmdbAlanlari(d, tip, yerli = null) {
   const tarih = d.release_date || d.first_air_date || '';
@@ -134,7 +140,7 @@ function tmdbAlanlari(d, tip, yerli = null) {
   return {
     tmdb_tip: tip, tmdb_id: d.id,
     baslik: gosterimAdi(d, yerli), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name,
-    yil: /^\d{4}/.test(tarih) ? +tarih.slice(0, 4) : null,
+    yil: enErkenYil(d, /^\d{4}/.test(tarih) ? +tarih.slice(0, 4) : null),
     yil_bitis: tip == 'tv' && ['Ended', 'Canceled'].includes(d.status) && d.last_air_date ? +d.last_air_date.slice(0, 4) : null,
     ozet: ozet || null, ozet_dil: ozet ? ozet_dil : null,
     poster_yolu: posterSec(d, yerli), kapak_yolu: d.backdrop_path,
