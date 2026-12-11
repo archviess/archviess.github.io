@@ -60,7 +60,10 @@ function sirala(q) {
 async function sayfaGetir(n) {
   const bas = n * SAYFA, son = bas + SAYFA - 1;
   if (durum.sekme == 'izl') {
-    let q = sb.from('izlenenler').select('id,eser_id,baslik,ozgun_baslik,yil,poster_yolu,imdb_puan,yerli,kategori_id,turler,orijinal_dil,eserler(id,konumlar,arsivde,poster_yolu,tmdb_puan,yil_bitis,yapi)', { count: n == 0 ? 'exact' : undefined });
+    const iz = durum.f.izdurum;
+    let q = sb.from('izlenenler').select(`id,eser_id,baslik,ozgun_baslik,yil,poster_yolu,imdb_puan,yerli,kategori_id,turler,orijinal_dil,eserler${iz == 'arsiv' ? '!inner' : ''}(id,konumlar,arsivde,poster_yolu,tmdb_puan,yil_bitis,yapi)`, { count: n == 0 ? 'exact' : undefined });
+    if (iz == 'arsiv') q = q.eq('eserler.arsivde', true);
+    if (iz == 'silinen') q = q.is('eser_id', null);
     q = sirala(filtreUygula(q, 'izlenenler')).range(bas, son);
     const { data, count, error } = await q;
     if (error) throw error;
@@ -178,6 +181,7 @@ function filtrePaneli() {
     ${oyun ? `<div class="fr"><span>Kütüphane</span><div class="chips">${KUTUPHANELER.map(t => ch('b', t, t, f.kutuphane == t)).join('')}</div></div>`
       : `<div class="fr"><span>Orijinal dil</span><div class="chips dil-sec"><span class="m">Yükleniyor…</span></div></div>`}
     <div class="fr"><span>Tür</span><div class="chips">${(oyun ? OYUN_TURLERI : TURLER).map(t => ch('t', t, t, f.tur == t)).join('')}</div></div>
+    ${durum.sekme == 'izl' ? `<div class="fr"><span>Durum</span><div class="chips">${ch('a', 'arsiv', 'Arşivde', f.izdurum == 'arsiv')}${ch('a', 'silinen', 'İzleyip sildiklerim', f.izdurum == 'silinen')}</div></div>` : ''}
     ${durum.sekme == 'arsiv' ? `<div class="fr"><span>Konum</span><div class="chips">${ch('k', 'drive', 'Drive', f.konum == 'drive')}${ch('k', 'harddisk', 'Harddisk', f.konum == 'harddisk')}${ch('k', 'kutuphane', 'Oyun kütüphanesi', f.konum == 'kutuphane')}</div></div>
     ${oyun ? '' : `<div class="fr"><span>Ses / altyazı</span><div class="chips">${ch('s', 'tr', 'Türkçe ses', f.ses == 'tr')}${ch('s', 'tr_altyazi', 'Türkçe altyazı', f.ses == 'tr_altyazi')}</div></div>
     <div class="fr"><span>Süre</span><div class="chips">${ch('z', '1', 'Kısa film', f.kisa)}</div></div>`}` : ''}
@@ -193,7 +197,7 @@ function filtrePaneli() {
     const sec = g => $(`[data-g="${g}"].on`, p)?.dataset.d || '';
     if (e.target.closest('.uygula')) {
       const pp = sec('p'), yy = sec('y');
-      durum.f = { dil: sec('d'), pmin: pp && pp[0] != '-' ? +pp : 0, pmax: pp[0] == '-' ? -pp : 0, ymin: yy && yy[0] != '-' ? +yy : 0, ymax: yy[0] == '-' ? -yy : 0, tur: sec('t'), konum: sec('k'), ses: sec('s'), kisa: !!sec('z'), kutuphane: sec('b') };
+      durum.f = { dil: sec('d'), pmin: pp && pp[0] != '-' ? +pp : 0, pmax: pp[0] == '-' ? -pp : 0, ymin: yy && yy[0] != '-' ? +yy : 0, ymax: yy[0] == '-' ? -yy : 0, tur: sec('t'), konum: sec('k'), ses: sec('s'), kisa: !!sec('z'), kutuphane: sec('b'), izdurum: sec('a') };
       kaydet(); p.remove(); listeIskelet();
     }
     if (e.target.closest('.temizle')) { durum.f = {}; kaydet(); p.remove(); listeIskelet(); }
