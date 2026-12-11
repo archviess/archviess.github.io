@@ -204,13 +204,15 @@ async function ozet() {
   const r = await sb.rpc('admin_istatistik');
   if (r.error) { m.innerHTML = `<p class="bos">Özet alınamadı: ${esc(r.error.message)}<br>Veritabanı güncellemesi (004) henüz uygulanmamış olabilir.</p>`; return; }
   const s = r.data;
+  // [ad, dosya sayısı, toplam boyut] satırları (eski sürümde boyut yok)
+  const tablo = (baslik, rows = []) => rows.length ? `<div class="pn"><h3>${baslik}</h3>${rows.map(([a, n, b]) => `<div class="fl"><span>${esc(a)}</span><span>${sayi(n)}${b != null ? ` <span class="m">· ${boyut(b)}</span>` : ''}</span></div>`).join('')}</div>` : '';
   const kutu = (a, b, link) => `<a class="pn" ${link ? `href="#/${link}"` : ''} style="text-decoration:none"><span class="m">${a}</span><b>${b}</b></a>`;
   m.innerHTML = `<div class="ozetler">
       ${kutu('Dosya', sayi(s.dosya), 'dosya')}${kutu('Toplam boyut', boyut(s.boyut), 'dosya')}
       ${kutu('Eşleşme bekleyen', sayi(s.belirsiz), 'esles')}${kutu('Ses dili boş', sayi(s.ses_dili_bos), 'ses')}
       ${kutu('Okunamayan dosya', sayi(s.okuma_hatasi), 'dosya')}</div>
-    <div class="sg"><div class="pn"><h3>Çözünürlük</h3>${s.cozunurluk.map(([a, n]) => `<div class="fl"><span>${esc(a)}</span><span>${sayi(n)}</span></div>`).join('')}</div>
-    <div class="pn"><h3>Depolar</h3>${s.depolar.map(d => `<div class="fl"><span><svg width="13" height="13"><use href="#${d.tip}"/></svg> ${esc(d.ad)}</span><span class="m">${d.son_tarama ? new Date(d.son_tarama).toLocaleString('tr-TR') : '–'}</span></div>`).join('') || '<p class="m">Henüz depo yok.</p>'}</div></div>`;
+    <div class="sg">${tablo('Çözünürlük', s.cozunurluk)}${tablo('Video codec', s.codec)}${tablo('HDR', s.hdr)}
+    <div class="pn"><h3>Depolar</h3>${s.depolar.map(d => `<div class="fl"><span><svg width="13" height="13"><use href="#${d.tip}"/></svg> ${esc(d.ad)}</span><span class="m">${d.tip == 'kutuphane' ? '' : (d.dosya != null ? `${sayi(d.dosya)} dosya · ${boyut(d.boyut)} · ` : '')}${d.son_tarama ? new Date(d.son_tarama).toLocaleString('tr-TR') : '–'}</span></div>`).join('') || '<p class="m">Henüz depo yok.</p>'}</div></div>`;
 }
 
 // Eşleşmeler

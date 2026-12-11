@@ -330,7 +330,11 @@ async function istatistik() {
   const { data, error } = await sb.rpc('istatistik');
   if (error) { $('main', ana).innerHTML = '<p class="bos">İstatistik henüz hazır değil.</p>'; return; }
   const bar = (rows, cls = '') => { const mx = Math.max(1, ...rows.map(r => r[1])); return rows.map(r => `<div class="stat"><span title="${esc(r[0])}">${esc(r[0])}</span><div class="bw"><i class="${cls}" style="width:${Math.max(2, r[1] / mx * 100)}%"></i></div><b>${sayi(r[1])}</b></div>`).join(''); };
-  $('main', ana).innerHTML = `<div class="sg">${data.map(p => `<div class="pn"><h3>${esc(p.baslik)}</h3>${bar(p.satirlar, p.renk)}</div>`).join('')}</div>`;
+  const ad = (p, a) => p.tip == 'dil' ? dilAdi(a) : p.tip == 'ulke' ? ulkeAdi(a) : a;
+  const liste = rows => `<ol class="enl">${rows.map(([a, puan, id]) => `<li><a href="#/eser/${id}">${esc(a)}</a><b>${Number(puan).toFixed(1)}</b></li>`).join('')}</ol>`;
+  const panel = p => `<div class="pn"><h3>${esc(p.baslik)}</h3>${p.tip == 'liste' ? liste(p.satirlar) : bar(p.satirlar.map(r => [ad(p, r[0]), r[1]]), p.renk)}</div>`;
+  const genel = data.filter(p => p.tip != 'liste'), enIyi = data.filter(p => p.tip == 'liste');
+  $('main', ana).innerHTML = `<div class="sg">${genel.map(panel).join('')}</div>${enIyi.length ? `<h2 class="sb">En yüksek puanlılar</h2><div class="sg">${enIyi.map(p => panel({ ...p, baslik: p.baslik.replace(/^En yüksek puanlı: /, '') })).join('')}</div>` : ''}`;
 }
 
 // ─── Yönlendirme ───
