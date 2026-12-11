@@ -118,11 +118,11 @@ function ekipListesi(d) {
   return [...k.values()].sort((a, b) => a.s - b.s).filter(x => !(x.g.length == 1 && x.g[0] == 'Yönetici yapımcı' && ++yy > 4))
     .slice(0, 16).map(x => ({ ad: x.ad, foto: x.foto, rol: x.g.join(', ') }));
 }
-// Filmlerde en erken gösterim yılı (festival dahil, IMDb gibi); ana tarihten en fazla 5 yıl geri
+// Filmlerde en erken gösterim yılı (prömiyer/festival/vizyon, IMDb gibi); ana tarihten en fazla 3 yıl geri
 function enErkenYil(d, yil) {
-  const l = (d.release_dates?.results || []).flatMap(u => u.release_dates || []).map(r => +(r.release_date || '').slice(0, 4)).filter(Boolean);
+  const l = (d.release_dates?.results || []).flatMap(u => u.release_dates || []).filter(r => [1, 2, 3].includes(r.type)).map(r => +(r.release_date || '').slice(0, 4)).filter(Boolean);
   if (!l.length) return yil;
-  return yil ? Math.max(Math.min(...l, yil), yil - 5) : Math.min(...l);
+  return yil ? Math.max(Math.min(...l, yil), yil - 3) : Math.min(...l);
 }
 // Tarayıcıdaki _tmdb_alanlari ile aynı alanlar
 function tmdbAlanlari(d, tip, yerli = null) {
