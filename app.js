@@ -3,6 +3,8 @@ import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, rozetler, pos
 const SAYFA = 60;
 const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil,kisa,ses_ozet,platformlar:bilgiler->platformlar';
 const TURLER = ['Aksiyon', 'Macera', 'Animasyon', 'Komedi', 'Suç', 'Belgesel', 'Dram', 'Aile', 'Fantastik', 'Tarih', 'Korku', 'Gizem', 'Romantik', 'Bilim-Kurgu', 'Gerilim', 'Savaş'];
+const OYUN_TURLERI = ['Aksiyon', 'Macera', 'Rol Yapma', 'Strateji', 'Simülasyon', 'Nişancı', 'Yarış', 'Spor', 'Bulmaca', 'Platform', 'Dövüş', 'Taktik', 'Sıra Tabanlı Strateji', 'Gerçek Zamanlı Strateji', 'Kes-Biç', 'Bağımsız'];
+const KUTUPHANELER = ['GOG', 'Steam', 'Epic', 'Xbox', 'Amazon Prime', 'Amazon Luna'];
 const SEKMELER = [['arsiv', 'Arşiv'], ['izl', "Archviess'in İzledikleri"], ['tg', 'Telegram']];
 
 let KAT = [];           // kategoriler
@@ -42,6 +44,7 @@ function filtreUygula(q, tablo) {
   if (f.dil) q = q.eq('orijinal_dil', f.dil);
   if (f.konum && tablo == 'eserler') q = q.contains('konumlar', [f.konum]);
   if (f.kisa && tablo == 'eserler') q = q.eq('kisa', true);
+  if (f.kutuphane && tablo == 'eserler') q = q.filter('bilgiler->platformlar', 'cs', JSON.stringify([f.kutuphane]));
   if (f.ses && tablo == 'eserler') q = f.ses == 'tr' ? q.overlaps('ses_ozet', ['dual', 'tr_ses', 'tr_ses_harici']) : q.contains('ses_ozet', [f.ses]);
   return q;
 }
@@ -168,16 +171,18 @@ function panelAc(html) {
 const ch = (grup, deger, yazi, on) => `<button class="chip${on ? ' on' : ''}" data-g="${grup}" data-d="${deger}">${yazi}</button>`;
 function filtrePaneli() {
   const f = durum.f;
+  const oyun = KAT.find(k => k.id == durum.kat)?.slug == 'pc-oyun';
   const p = panelAc(`<button class="xc">✕</button><h3>Filtre</h3>
-    <div class="fr"><span>IMDb puanı</span><div class="chips">${ch('p', '-6', '6 ve altı', f.pmax == 6)}${[6, 7, 8].map(n => ch('p', n, n + '+', f.pmin == n)).join('')}</div></div>
+    ${oyun ? '' : `<div class="fr"><span>IMDb puanı</span><div class="chips">${ch('p', '-6', '6 ve altı', f.pmax == 6)}${[6, 7, 8].map(n => ch('p', n, n + '+', f.pmin == n)).join('')}</div></div>`}
     <div class="fr"><span>Yıl</span><div class="chips">${ch('y', '-1990', '1990 ve öncesi', f.ymax == 1990)}${[1990, 2000, 2010, 2020].map(n => ch('y', n, n + '+', f.ymin == n)).join('')}</div></div>
-    <div class="fr"><span>Orijinal dil</span><div class="chips dil-sec"><span class="m">Yükleniyor…</span></div></div>
-    <div class="fr"><span>Tür</span><div class="chips">${TURLER.map(t => ch('t', t, t, f.tur == t)).join('')}</div></div>
+    ${oyun ? `<div class="fr"><span>Kütüphane</span><div class="chips">${KUTUPHANELER.map(t => ch('b', t, t, f.kutuphane == t)).join('')}</div></div>`
+      : `<div class="fr"><span>Orijinal dil</span><div class="chips dil-sec"><span class="m">Yükleniyor…</span></div></div>`}
+    <div class="fr"><span>Tür</span><div class="chips">${(oyun ? OYUN_TURLERI : TURLER).map(t => ch('t', t, t, f.tur == t)).join('')}</div></div>
     ${durum.sekme == 'arsiv' ? `<div class="fr"><span>Konum</span><div class="chips">${ch('k', 'drive', 'Drive', f.konum == 'drive')}${ch('k', 'harddisk', 'Harddisk', f.konum == 'harddisk')}${ch('k', 'kutuphane', 'Oyun kütüphanesi', f.konum == 'kutuphane')}</div></div>
-    <div class="fr"><span>Ses / altyazı</span><div class="chips">${ch('s', 'tr', 'Türkçe ses', f.ses == 'tr')}${ch('s', 'tr_altyazi', 'Türkçe altyazı', f.ses == 'tr_altyazi')}</div></div>
-    <div class="fr"><span>Süre</span><div class="chips">${ch('z', '1', 'Kısa film', f.kisa)}</div></div>` : ''}
+    ${oyun ? '' : `<div class="fr"><span>Ses / altyazı</span><div class="chips">${ch('s', 'tr', 'Türkçe ses', f.ses == 'tr')}${ch('s', 'tr_altyazi', 'Türkçe altyazı', f.ses == 'tr_altyazi')}</div></div>
+    <div class="fr"><span>Süre</span><div class="chips">${ch('z', '1', 'Kısa film', f.kisa)}</div></div>`}` : ''}
     <button class="btn uygula">Uygula</button> <button class="btn g temizle">Temizle</button>`);
-  sb.rpc('diller', { sekme: durum.sekme }).then(({ data }) => {
+  if (!oyun) sb.rpc('diller', { sekme: durum.sekme }).then(({ data }) => {
     const l = data || [];
     if (f.dil && !l.some(x => x.dil == f.dil)) l.unshift({ dil: f.dil, adet: 0 });
     $('.dil-sec', p).innerHTML = l.map(x => ch('d', x.dil, `${esc(dilAdi(x.dil))} <small>${sayi(x.adet)}</small>`, f.dil == x.dil)).join('') || '<span class="m">Dil bilgisi yok</span>';
@@ -188,7 +193,7 @@ function filtrePaneli() {
     const sec = g => $(`[data-g="${g}"].on`, p)?.dataset.d || '';
     if (e.target.closest('.uygula')) {
       const pp = sec('p'), yy = sec('y');
-      durum.f = { dil: sec('d'), pmin: pp && pp[0] != '-' ? +pp : 0, pmax: pp[0] == '-' ? -pp : 0, ymin: yy && yy[0] != '-' ? +yy : 0, ymax: yy[0] == '-' ? -yy : 0, tur: sec('t'), konum: sec('k'), ses: sec('s'), kisa: !!sec('z') };
+      durum.f = { dil: sec('d'), pmin: pp && pp[0] != '-' ? +pp : 0, pmax: pp[0] == '-' ? -pp : 0, ymin: yy && yy[0] != '-' ? +yy : 0, ymax: yy[0] == '-' ? -yy : 0, tur: sec('t'), konum: sec('k'), ses: sec('s'), kisa: !!sec('z'), kutuphane: sec('b') };
       kaydet(); p.remove(); listeIskelet();
     }
     if (e.target.closest('.temizle')) { durum.f = {}; kaydet(); p.remove(); listeIskelet(); }
