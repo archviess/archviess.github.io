@@ -184,12 +184,12 @@ async function klasoruAyir(eserId, depoId, klasor) {
   const { data: e } = await sb.from('eserler').select('kategori_id,yapi,yerli').eq('id', eserId).single();
   const yeni = hataVarsa(await sb.from('eserler').insert({
     kategori_id: e.kategori_id, yapi: k.yapi == 'dizi' ? 'dizi' : e.yapi == 'dizi' ? 'film' : e.yapi, yerli: e.yerli,
-    baslik: k.ad || klasor.split('\\').pop(), yil: k.yil, eslesme: 'belirsiz', eslesme_guveni: null,
+    baslik: k.ad || klasor.split('\\').pop(), yil: k.yil, eslesme: 'belirsiz', eslesme_guveni: null, arsivde: true,
   }).select('id').single(), 'Yeni eser oluşturulamadı');
   hataVarsa(await sb.from('dosyalar').update({ eser_id: yeni.id }).eq('eser_id', eserId).eq('depo_id', depoId).eq('klasor', klasor), 'Dosyalar taşınamadı');
   // elle: tarayıcı bir sonraki taramada klasörü eski esere geri bağlamasın
   hataVarsa(await sb.from('klasor_eslesmeleri').update({ eser_id: yeni.id, elle: true }).eq('depo_id', depoId).eq('klasor', klasor), 'Klasör eşleşmesi');
-  await sb.rpc('admin_ozet_guncelle');
+  hataVarsa(await sb.rpc('admin_ozet_guncelle'), 'Özet güncellenemedi');
   return yeni.id;
 }
 async function sezonlariYaz(eserId, d) {
