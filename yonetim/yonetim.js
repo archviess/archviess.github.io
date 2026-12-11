@@ -172,6 +172,20 @@ async function eseriEsle(eserId, tip, tmdbId) {
   await sb.rpc('admin_ozet_guncelle');
   return hedef;
 }
+// Bir esere yanlışlıkla bağlanmış klasörü (ve dosyalarını) yeni, eşleşmesi bekleyen bir esere taşı
+async function klasoruAyir(eserId, depoId, klasor) {
+  const { data: k } = await sb.from('klasor_eslesmeleri').select('ad,yil,yapi').eq('depo_id', depoId).eq('klasor', klasor).single();
+  const { data: e } = await sb.from('eserler').select('kategori_id,yapi,yerli').eq('id', eserId).single();
+  const yeni = hataVarsa(await sb.from('eserler').insert({
+    kategori_id: e.kategori_id, yapi: k.yapi == 'dizi' ? 'dizi' : e.yapi == 'dizi' ? 'film' : e.yapi, yerli: e.yerli,
+    baslik: k.ad || klasor.split('\\').pop(), yil: k.yil, eslesme: 'belirsiz', eslesme_guveni: null,
+  }).select('id').single(), 'Yeni eser oluşturulamadı');
+  hataVarsa(await sb.from('dosyalar').update({ eser_id: yeni.id }).eq('eser_id', eserId).eq('depo_id', depoId).eq('klasor', klasor), 'Dosyalar taşınamadı');
+  // elle: tarayıcı bir sonraki taramada klasörü eski esere geri bağlamasın
+  hataVarsa(await sb.from('klasor_eslesmeleri').update({ eser_id: yeni.id, elle: true }).eq('depo_id', depoId).eq('klasor', klasor), 'Klasör eşleşmesi');
+  await sb.rpc('admin_ozet_guncelle');
+  return yeni.id;
+}
 async function sezonlariYaz(eserId, d) {
   const { data: dos } = await sb.from('dosyalar').select('sezon_no').eq('eser_id', eserId).not('sezon_no', 'is', null);
   const arsivde = new Set((dos || []).map(x => x.sezon_no));
@@ -226,7 +240,7 @@ async function eslesmeler() {
     </div><div class="sayac"></div><div class="liste"></div>`;
   $('.ef', m).value = es.filtre; $('.ek', m).value = es.kat;
   const yukle = async () => {
-    let q = sb.from('eserler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,yapi,yerli,gizli,eslesme,eslesme_guveni,tmdb_id,tmdb_tip,klasor_eslesmeleri(klasor,ad,yil,adaylar,guven)', { count: 'exact' });
+    let q = sb.from('eserler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,yapi,yerli,gizli,eslesme,eslesme_guveni,tmdb_id,tmdb_tip,klasor_eslesmeleri(depo_id,klasor,ad,yil,adaylar,guven)', { count: 'exact' });
     if (es.filtre == 'bekleyen') q = q.in('eslesme', ['belirsiz', 'yok']).eq('arsivde', true).neq('kategori_id', katId('pc-oyun'));
     if (es.filtre == 'dusuk') q = q.eq('eslesme', 'otomatik').lt('eslesme_guveni', 0.86);
     if (es.filtre == 'elle') q = q.eq('eslesme', 'elle');
@@ -256,6 +270,10 @@ async function eslesmeler() {
         const yil = link ? null : (ad.match(/\b(19|20)\d{2}\b/) || [])[0];
         const sonuc = await tmdbAra(link ? ad : ad.replace(/\b(19|20)\d{2}\b/, '').trim(), 'multi', yil);
         $('.adaylar', satir).innerHTML = sonuc.slice(0, 12).map(adayHtml).join('') || '<span class="m">Sonuç yok</span>';
+      } else if (e.target.closest('.ayir-btn')) {
+        const b = e.target.closest('.ayir-btn');
+        await klasoruAyir(id, +b.dataset.depo, b.dataset.klasor);
+        bildir('Klasör ayrı esere taşındı, şimdi onun eşleşmesini seçebilirsin'); yukle();
       } else if (e.target.closest('.yok-btn')) {
         hataVarsa(await sb.from('eserler').update({ eslesme: 'elle', eslesme_guveni: null }).eq('id', id), 'Kaydedilemedi');
         hataVarsa(await sb.from('klasor_eslesmeleri').update({ elle: true }).eq('eser_id', id), 'Kaydedilemedi');
@@ -288,7 +306,7 @@ function esSatiri(e) {
     <div style="min-width:0">
       <div><b>${esc(e.baslik)}</b> ${e.yil ? `<span class="m">(${e.yil})</span>` : ''} <span class="durum ${e.eslesme}">${etiket}${e.eslesme_guveni ? ' · ' + Math.round(e.eslesme_guveni * 100) + '%' : ''}</span>
         ${e.tmdb_id ? `<a class="m" href="https://www.themoviedb.org/${e.tmdb_tip}/${e.tmdb_id}" target="_blank" rel="noopener">TMDB ↗</a>` : ''}</div>
-      ${k.map(x => `<div class="kl">📁 ${esc(x.klasor)}</div>`).join('')}
+      ${k.map(x => `<div class="kl">📁 ${esc(x.klasor)}${k.length > 1 ? ` <button class="btn g ib ayir-btn" data-depo="${x.depo_id}" data-klasor="${esc(x.klasor)}" title="Bu klasörü ayrı bir esere taşı, sonra kendi eşleşmesini seç">Ayır</button>` : ''}</div>`).join('')}
       <div class="adaylar">${adaylar.map(adayHtml).join('')}</div>
       <div class="satir"><input class="tq" type="search" value="${esc(aramaAdi)}" placeholder="Ad + yıl, TMDB ya da IMDb bağlantısı"><button class="btn g ara-btn">TMDB'de ara</button>
         ${e.eslesme != 'elle' || e.tmdb_id ? `<button class="btn g yok-btn" title="TMDB'de yok, klasör adıyla kalsın">TMDB'de yok</button>` : ''}</div>

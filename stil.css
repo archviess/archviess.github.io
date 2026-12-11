@@ -181,3 +181,4 @@ td .po{width:34px}
 
 .sb{font-size:15px;margin:22px 0 10px}
 .enl{margin:0;padding-left:22px;font-size:12px}.enl li{margin:5px 0;color:var(--mu)}.enl li a{color:var(--tx);text-decoration:none}.enl li a:hover{color:var(--ac)}.enl li b{float:right;font-weight:600;color:var(--gr)}
+.tag.ses{background:color-mix(in srgb,var(--ac) 18%,transparent);color:var(--ac)}
