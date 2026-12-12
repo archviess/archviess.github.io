@@ -240,13 +240,14 @@ const es = { filtre: 'bekleyen', q: '', kat: '' };
 async function eslesmeler() {
   const m = iskelet('esles');
   m.innerHTML = `<div class="satir" style="margin-bottom:10px">
-      <select class="ef"><option value="bekleyen">Bekleyen (belirsiz + bulunamadı)</option><option value="dusuk">Otomatik ama güven düşük</option><option value="elle">Elle düzeltilenler</option><option value="hepsi">Hepsi</option></select>
+      <select class="ef"><option value="bekleyen">Bekleyen (belirsiz + bulunamadı)</option><option value="dusuk">Otomatik ama güven düşük</option><option value="elle">Elle düzeltilenler</option><option value="oyun">PC oyunları (IGDB künyesi yok)</option><option value="hepsi">Hepsi</option></select>
       <select class="ek"><option value="">Tüm kategoriler</option>${KAT.filter(k => k.arsivde).map(k => `<option value="${k.id}">${esc(k.ad)}</option>`).join('')}</select>
       <input class="eq giris" type="search" placeholder="Eserde ara…" value="${esc(es.q)}" style="font-size:14px;padding:5px 8px">
     </div><div class="sayac"></div><div class="liste"></div>`;
   $('.ef', m).value = es.filtre; $('.ek', m).value = es.kat;
   const yukle = async () => {
-    let q = sb.from('eserler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,yapi,yerli,gizli,eslesme,eslesme_guveni,tmdb_id,tmdb_tip,klasor_eslesmeleri(depo_id,klasor,ad,yil,adaylar,guven)', { count: 'exact' });
+    let q = sb.from('eserler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,yapi,yerli,gizli,eslesme,eslesme_guveni,tmdb_id,tmdb_tip,bilgiler,klasor_eslesmeleri(depo_id,klasor,ad,yil,adaylar,guven)', { count: 'exact' });
+    if (es.filtre == 'oyun') q = q.eq('kategori_id', katId('pc-oyun')).eq('arsivde', true).filter('bilgiler->>igdb_id', 'is', null);
     if (es.filtre == 'bekleyen') q = q.in('eslesme', ['belirsiz', 'yok']).eq('arsivde', true).neq('kategori_id', katId('pc-oyun'));
     if (es.filtre == 'dusuk') q = q.eq('eslesme', 'otomatik').lt('eslesme_guveni', 0.86);
     if (es.filtre == 'elle') q = q.eq('eslesme', 'elle');
@@ -255,7 +256,7 @@ async function eslesmeler() {
     const { data, count, error } = await q.order('eslesme_guveni', { ascending: true, nullsFirst: true }).order('baslik').limit(100);
     if (error) { $('.liste', m).innerHTML = `<p class="bos">${esc(error.message)}</p>`; return; }
     $('.sayac', m).textContent = `${sayi(count)} eser${count > 100 ? ' (ilk 100 gösteriliyor)' : ''}`;
-    $('.liste', m).innerHTML = data.map(esSatiri).join('') || '<p class="bos">Bekleyen eşleşme yok. 🎉</p>';
+    $('.liste', m).innerHTML = data.map(es.filtre == 'oyun' ? oyunSatiri : esSatiri).join('') || '<p class="bos">Bekleyen eşleşme yok. 🎉</p>';
   };
   $('.ef', m).onchange = e => { es.filtre = e.target.value; yukle(); };
   $('.ek', m).onchange = e => { es.kat = e.target.value; yukle(); };
@@ -276,6 +277,16 @@ async function eslesmeler() {
         const yil = link ? null : (ad.match(/\b(19|20)\d{2}\b/) || [])[0];
         const sonuc = await tmdbAra(link ? ad : ad.replace(/\b(19|20)\d{2}\b/, '').trim(), 'multi', yil);
         $('.adaylar', satir).innerHTML = sonuc.slice(0, 12).map(adayHtml).join('') || '<span class="m">Sonuç yok</span>';
+      } else if (e.target.closest('.oyun-btn')) {
+        const ist = $('.oyun-igdb', satir).value.trim(), kapak = $('.oyun-kapak', satir).value.trim();
+        if (!ist && !kapak) return;
+        const { data: cur } = await sb.from('eserler').select('bilgiler').eq('id', id).single();
+        const upd = {};
+        if (ist) upd.bilgiler = { ...(cur.bilgiler || {}), igdb_istek: ist };
+        if (/^https?:\/\//.test(kapak)) { upd.poster_yolu = kapak; upd.eslesme = 'elle'; }
+        hataVarsa(await sb.from('eserler').update(upd).eq('id', id), 'Kaydedilemedi');
+        bildir(ist ? 'Kaydedildi. IGDB künyesi bir sonraki "oyunları güncelle" çalıştırmasında alınır' : 'Kapak güncellendi');
+        yukle();
       } else if (e.target.closest('.ayir-btn')) {
         const b = e.target.closest('.ayir-btn');
         await klasoruAyir(id, +b.dataset.depo, b.dataset.klasor);
@@ -301,6 +312,18 @@ async function eslesmeler() {
 const adayHtml = a => `<button class="aday" data-tip="${a.tip}" data-tmdb="${a.id}" title="${esc(a.ozgun || a.ad)}">
   <div class="po">${posterHtml({ poster_yolu: a.poster, baslik: a.ad }, 'w154')}</div>
   <div class="t" style="font-size:11px">${esc(a.ad)}</div><div class="m">${esc(a.yil || '?')} · ${a.tip == 'imdb' ? 'IMDb' : a.tip == 'tv' ? 'Dizi' : 'Film'}</div></button>`;
+// IGDB künyesi olmayan oyun: IGDB bağlantısı / numara / ad ya da kapak adresi (ör. SteamGridDB) ver
+function oyunSatiri(e) {
+  const b = e.bilgiler || {};
+  return `<div class="es" data-id="${e.id}">
+    <a class="po" href="../#/eser/${e.id}" target="_blank">${posterHtml(e, 'w154')}</a>
+    <div style="min-width:0">
+      <div><b>${esc(e.baslik)}</b> ${e.yil ? `<span class="m">(${e.yil})</span>` : ''} <span class="m">${esc((b.platformlar || []).join(', '))}</span>
+        ${b.igdb_istek ? `<span class="durum belirsiz">IGDB isteği bekliyor: ${esc(b.igdb_istek)}</span>` : ''}${b.igdb_istek_sonuc ? `<span class="durum yok">${esc(b.igdb_istek_sonuc)}</span>` : ''}</div>
+      <div class="satir"><input class="oyun-igdb" type="search" placeholder="IGDB bağlantısı (igdb.com/games/…), IGDB numarası ya da oyun adı"></div>
+      <div class="satir"><input class="oyun-kapak" type="search" placeholder="Ya da kapak resmi adresi (https://…)"><button class="btn oyun-btn">Kaydet</button></div>
+    </div></div>`;
+}
 function esSatiri(e) {
   const k = e.klasor_eslesmeleri || [];
   const adaylar = k.flatMap(x => x.adaylar || []).filter((a, i, l) => l.findIndex(b => b.id == a.id && b.tip == a.tip) == i)
@@ -342,21 +365,30 @@ async function izlenenler() {
     <div class="tablo"><table class="iz-tablo"></table></div>`;
 
   const listele = async () => {
-    let q = sb.from('izlenenler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,eser_id,kaynak,olusturma', { count: 'exact' });
+    let q = sb.from('izlenenler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,eser_id,kaynak,olusturma,eserler(arsivde)', { count: 'exact' });
     const s = $('.iz-q', m).value.trim();
     if (s) q = q.or(`baslik.ilike.%${s.replace(/[,()%]/g, ' ')}%,ozgun_baslik.ilike.%${s.replace(/[,()%]/g, ' ')}%`);
     const { data, count } = await q.order('olusturma', { ascending: false }).limit(300);
     $('.iz-sayac', m).textContent = `(${sayi(count)})`;
     $('.iz-tablo', m).innerHTML = `<tr><th></th><th>Ad</th><th>Yıl</th><th>Kategori</th><th>Arşivde</th><th>Kaynak</th><th></th></tr>` +
       (data || []).map(r => `<tr><td><div class="po">${posterHtml(r, 'w92')}</div></td><td>${esc(r.baslik)}<div class="m">${esc(r.ozgun_baslik && r.ozgun_baslik != r.baslik ? r.ozgun_baslik : '')}</div></td>
-        <td>${r.yil || ''}</td><td>${esc(katAdi(r.kategori_id))}</td><td>${r.eser_id ? '<span class="ok">✓</span>' : '<span class="m">silinmiş</span>'}</td><td class="m">${esc(r.kaynak || '')}</td>
+        <td>${r.yil || ''}</td><td>${esc(katAdi(r.kategori_id))}</td><td>${r.eserler?.arsivde ? '<span class="ok">✓</span>' : '<span class="m">silinmiş</span>'}</td><td class="m">${esc(r.kaynak || '')}</td>
         <td><button class="btn g ib iz-sil" data-id="${r.id}" title="Listeden çıkar">✕</button></td></tr>`).join('');
   };
   const izEkle = async (tip, tmdbId, kaynak) => {
     const d = await tmdbDetay(tip, tmdbId);
     const ulkeler = [...(d.origin_country || []), ...(d.production_countries || []).map(u => u.iso_3166_1)];
-    const { data: e } = await sb.from('eserler').select('id,kategori_id,yerli').eq('tmdb_tip', tip).eq('tmdb_id', tmdbId).maybeSingle();
+    let { data: e } = await sb.from('eserler').select('id,kategori_id,yerli').eq('tmdb_tip', tip).eq('tmdb_id', tmdbId).maybeSingle();
     const tarih = d.release_date || d.first_air_date || '';
+    // Eseri yoksa (izleyip silinen) detay sayfası için "arşivde değil" bir eser kaydı oluştur
+    if (!e) {
+      const a = tmdbAlanlari(d, tip); const yerliTmdb = a._yerli; delete a._yerli;
+      const kat = katId(tip == 'tv' ? 'dizi' : 'film');
+      const ins = await sb.from('eserler').insert({ ...a, kategori_id: kat, yapi: tip == 'tv' ? 'dizi' : 'film', yerli: yerliTmdb, eslesme: 'otomatik', eslesme_guveni: 1, arsivde: false }).select('id,kategori_id,yerli').single();
+      if (ins.error) throw ins.error;
+      e = ins.data;
+      if (tip == 'tv') await sezonlariYaz(e.id, d);
+    }
     const satir = {
       eser_id: e?.id ?? null, tmdb_tip: tip, tmdb_id: tmdbId, kategori_id: e?.kategori_id ?? katId(tip == 'tv' ? 'dizi' : 'film'),
       baslik: gosterimAdi(d, e?.yerli), tr_baslik: d.title || d.name, ozgun_baslik: d.original_title || d.original_name, yil: tarih ? +tarih.slice(0, 4) : null,

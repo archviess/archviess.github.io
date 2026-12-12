@@ -62,9 +62,9 @@ async function sayfaGetir(n) {
   const bas = n * SAYFA, son = bas + SAYFA - 1;
   if (durum.sekme == 'izl') {
     const iz = durum.f.izdurum;
-    let q = sb.from('izlenenler').select(`id,eser_id,baslik,ozgun_baslik,yil,poster_yolu,imdb_puan,yerli,kategori_id,turler,orijinal_dil,eserler${iz == 'arsiv' ? '!inner' : ''}(id,konumlar,arsivde,poster_yolu,tmdb_puan,yil_bitis,yapi)`, { count: n == 0 ? 'exact' : undefined });
+    let q = sb.from('izlenenler').select(`id,eser_id,baslik,ozgun_baslik,yil,poster_yolu,imdb_puan,yerli,kategori_id,turler,orijinal_dil,eserler${iz ? '!inner' : ''}(id,konumlar,arsivde,poster_yolu,tmdb_puan,yil_bitis,yapi)`, { count: n == 0 ? 'exact' : undefined });
     if (iz == 'arsiv') q = q.eq('eserler.arsivde', true);
-    if (iz == 'silinen') q = q.is('eser_id', null);
+    if (iz == 'silinen') q = q.eq('eserler.arsivde', false);
     q = sirala(filtreUygula(q, 'izlenenler')).range(bas, son);
     const { data, count, error } = await q;
     if (error) throw error;
