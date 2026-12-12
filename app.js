@@ -337,8 +337,9 @@ function adminKutusu(e, dosyalar, asil, teknik) {
     <div class="fl"><span>Altyazı</span><span>${esc((ilk.altyazi || []).map(a => (a.dil || '?').toUpperCase() + (a.gomulu ? '' : ' (srt)')).join(', ') || '–')}</span></div>` : ''}
     ${[...new Set(dosyalar.map(d => d.depolar?.ad))].map(ad => { const d = dosyalar.find(x => x.depolar?.ad == ad);
       return `<div style="margin-top:10px"><div class="m" style="margin-bottom:4px"><svg width="13" height="13"><use href="#${d.depolar?.tip}"/></svg> ${esc(ad)} · son harf ${esc(d.depolar?.son_harf || '?')}</div>
-        <button class="cp" data-cp="${esc(tamYol(d))}">${esc(tamYol(d))}</button></div>`; }).join('')}
-    <div class="m" style="margin-top:6px">Tıkla: yol panoya kopyalanır.</div></div>`;
+        <button class="cp" data-cp="${esc(tamYol(d))}">${esc(tamYol(d))}</button>
+        <a class="btn g ac-ac" href="archviess://ac/?yol=${encodeURIComponent(tamYol(d))}" title="Bu bilgisayarda Dosya Gezgini'nde göster (bir kez kurulum gerekir)">📂 Dosya gezgininde aç</a></div>`; }).join('')}
+    <div class="m" style="margin-top:6px">Yol: tıkla, panoya kopyalanır. Dosya Gezgini düğmesi sadece diski ya da Drive'ı takılı olan kendi bilgisayarında çalışır.</div></div>`;
 }
 document.addEventListener('click', e => {
   const c = e.target.closest('.cp'); if (!c) return;
