@@ -339,6 +339,7 @@ function adminKutusu(e, dosyalar, asil, teknik) {
       return `<div style="margin-top:10px"><div class="m" style="margin-bottom:4px"><svg width="13" height="13"><use href="#${d.depolar?.tip}"/></svg> ${esc(ad)} · son harf ${esc(d.depolar?.son_harf || '?')}</div>
         <button class="cp" data-cp="${esc(tamYol(d))}">${esc(tamYol(d))}</button>
         <a class="btn g ac-ac" href="archviess://ac/?yol=${encodeURIComponent(tamYol(d))}" title="Bu bilgisayarda Dosya Gezgini'nde göster (bir kez kurulum gerekir)">📂 Dosya gezgininde aç</a>
+        ${d.depolar?.tip === 'drive' && d.drive_id ? `<a class="btn g ac-ac" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(d.drive_id)}/view" title="Dosyayı Drive'da doğrudan aç (dosyaya erişimi olan Google hesabıyla)">☁ Drive'da aç</a>` : ''}
         ${d.depolar?.tip === 'drive' ? `<a class="btn g ac-ac" target="_blank" rel="noopener" href="https://drive.google.com/drive/search?q=${encodeURIComponent(String(d.yol).split(/[\\/]/).pop())}" title="Drive'da dosya adıyla ara (tarayıcında Drive hesabı açık olmalı)">☁ Drive'da ara</a>` : ''}</div>`; }).join('')}
     <div class="m" style="margin-top:6px">Yol: tıkla, panoya kopyalanır. Dosya Gezgini düğmesi sadece diski ya da Drive'ı takılı olan kendi bilgisayarında çalışır.</div></div>`;
 }
