@@ -147,7 +147,7 @@ function tmdbAlanlari(d, tip, yerli = null) {
     turler: (d.genres || []).map(g => g.name),
     tmdb_puan: d.vote_count ? Math.round(d.vote_average * 10) / 10 : null, tmdb_oy: d.vote_count || null,
     imdb_id: d.external_ids?.imdb_id || d.imdb_id || null,
-    bilgiler, oyuncular: (d.credits?.cast || []).slice(0, 20).map(o => ({ ad: o.name, rol: o.character, foto: o.profile_path })), ekip: ekipListesi(d),
+    bilgiler, oyuncular: (d.credits?.cast || []).slice(0, 50).map(o => ({ ad: o.name, rol: o.character, foto: o.profile_path })), ekip: ekipListesi(d),
     _yerli: ulkeler.length ? ulkeler.includes('TR') : null,
   };
 }
