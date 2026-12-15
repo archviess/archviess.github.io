@@ -210,7 +210,7 @@ async function sezonlariYaz(eserId, d) {
 }
 
 // ─── Sekmeler ───
-const SEKMELER = [['ozet', 'Özet'], ['esles', 'Eşleşmeler'], ['izl', 'İzlediklerim'], ['dosya', 'Dosyalar'], ['ses', 'Ses dili boş'], ['kaynak', 'Kaynaklar'], ['ayar', 'Ayarlar']];
+const SEKMELER = [['ozet', 'Özet'], ['esles', 'Eşleşmeler'], ['izl', 'İzlediklerim'], ['dosya', 'Dosyalar'], ['ses', 'Ses dili boş'], ['ozetsiz', 'Özetsiz'], ['kaynak', 'Kaynaklar'], ['ayar', 'Ayarlar']];
 function iskelet(aktif) {
   ana.innerHTML = `<nav class="tabs">${SEKMELER.map(([k, a]) => `<a class="tab${k == aktif ? ' on' : ''}" href="#/${k}" style="text-decoration:none">${a}</a>`).join('')}
     <span style="flex:1"></span><a class="tab" href="../" style="text-decoration:none">Siteye git ↗</a><button class="tab cikis">Çıkış</button></nav><main><div class="yukleniyor">Yükleniyor…</div></main>`;
@@ -538,6 +538,30 @@ async function sesDili() {
   $('.csv', m).onclick = csv;
 }
 
+// Özeti olmayan eserler: elle Türkçe özet yaz
+async function ozetsizler() {
+  const m = iskelet('ozetsiz');
+  const { data, error } = await sb.from('eserler').select('id, baslik, yil, kategori_id, bilgiler')
+    .eq('arsivde', true).is('ozet', null).order('baslik').limit(500);
+  if (error) { m.innerHTML = `<p class="bos">${esc(error.message)}</p>`; return; }
+  if (!data.length) { m.innerHTML = '<p class="bos">Özeti olmayan eser kalmadı.</p>'; return; }
+  m.innerHTML = `<p class="m" style="margin-bottom:10px">Özeti olmayan <b>${sayi(data.length)}</b> eser. Yazdığınız Türkçe özet kaydedilir; TMDB/IGDB yenilemesi ezmez. TMDB'de sonradan Türkçe özet çıkarsa o geçerli olur.</p>
+    ${data.map(e => `<div class="ep ozs" data-id="${e.id}" style="display:block;margin-bottom:14px">
+      <b>${esc(e.baslik)}</b> <span class="m">${e.yil || ''} · ${esc(katAdi(e.kategori_id))}</span>
+      <textarea rows="3" style="width:100%;margin:6px 0" placeholder="Türkçe özet…"></textarea>
+      <button class="btn g kaydet">Kaydet</button></div>`).join('')}`;
+  $$('.ozs', m).forEach(k => {
+    $('.kaydet', k).onclick = async () => {
+      const yazi = $('textarea', k).value.trim();
+      if (!yazi) return;
+      const e = data.find(x => x.id == k.dataset.id);
+      hataVarsa(await sb.from('eserler').update({ ozet: yazi, ozet_dil: 'tr', bilgiler: { ...(e.bilgiler || {}), ozet_elle: true } }).eq('id', e.id), 'Kaydedilemedi');
+      bildir('Özet kaydedildi');
+      k.remove();
+    };
+  });
+}
+
 // Kaynaklar: taramayı başlat ve klasör bağla
 async function kaynaklar() {
   const m = iskelet('kaynak');
@@ -626,7 +650,7 @@ function girisEkrani(mesaj = '') {
   $('.gbtn', ana).onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
 }
 
-const SAYFALAR = { ozet, esles: eslesmeler, izl: izlenenler, dosya: dosyalar, ses: sesDili, kaynak: kaynaklar, ayar: ayarlar };
+const SAYFALAR = { ozet, esles: eslesmeler, izl: izlenenler, dosya: dosyalar, ses: sesDili, ozetsiz: ozetsizler, kaynak: kaynaklar, ayar: ayarlar };
 const yonlendir = () => (SAYFALAR[(location.hash.match(/^#\/(\w+)/) || [])[1]] || ozet)();
 
 (async () => {
