@@ -259,7 +259,7 @@ async function detay(id) {
   const teknik = d => [d.cozunurluk, d.video_codec, d.hdr, d.bit_hizi ? (d.bit_hizi / 1e6).toFixed(1) + ' Mbps' : '', (d.ses || []).map(s => (s.dil || '?').toUpperCase()).join('/'), boyut(d.boyut)].filter(Boolean).join(' · ');
   const eksikAcik = true;
   const sezonHtml = sezonlar.map(s => {
-    const varOlan = s.bolum_sayisi_arsiv || 0, top = s.bolum_sayisi_tmdb || varOlan;
+    const varOlan = s.bolum_sayisi_arsiv || 0, top = Math.max(s.bolum_sayisi_tmdb || 0, varOlan, (s.bolumler || []).length);
     if (!varOlan && e.arsivde && !eksikAcik) return '';
     const bolumler = (s.bolumler || []).sort((a, b) => a.no - b.no);
     const dos = dosyalar.filter(d => d.sezon_no == s.no);

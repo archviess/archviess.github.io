@@ -210,7 +210,7 @@ async function sezonlariYaz(eserId, d) {
 }
 
 // ─── Sekmeler ───
-const SEKMELER = [['ozet', 'Özet'], ['esles', 'Eşleşmeler'], ['izl', 'İzlediklerim'], ['dosya', 'Dosyalar'], ['ses', 'Ses dili boş'], ['ayar', 'Ayarlar']];
+const SEKMELER = [['ozet', 'Özet'], ['esles', 'Eşleşmeler'], ['izl', 'İzlediklerim'], ['dosya', 'Dosyalar'], ['ses', 'Ses dili boş'], ['kaynak', 'Kaynaklar'], ['ayar', 'Ayarlar']];
 function iskelet(aktif) {
   ana.innerHTML = `<nav class="tabs">${SEKMELER.map(([k, a]) => `<a class="tab${k == aktif ? ' on' : ''}" href="#/${k}" style="text-decoration:none">${a}</a>`).join('')}
     <span style="flex:1"></span><a class="tab" href="../" style="text-decoration:none">Siteye git ↗</a><button class="tab cikis">Çıkış</button></nav><main><div class="yukleniyor">Yükleniyor…</div></main>`;
@@ -529,6 +529,50 @@ async function sesDili() {
   $('.csv', m).onclick = csv;
 }
 
+// Kaynaklar: taramayı başlat ve klasör bağla
+async function kaynaklar() {
+  const m = iskelet('kaynak');
+  const [d, e] = await Promise.all([
+    sb.from('depolar').select('id,ad,tip,kimlik,son_harf,son_tarama,son_gorulme').in('tip', ['drive', 'harddisk']).order('ad'),
+    sb.from('ek_klasorler').select('*').order('id'),
+  ]);
+  if (e.error) { m.innerHTML = `<p class="bos">${esc(e.error.message)}<br>Veritabanı güncellemesi (018) henüz uygulanmamış olabilir. Bilgisayarda guncelle.bat bir kez çalışınca uygulanır.</p>`; return; }
+  const depolar = d.data || [], ekler = e.data || [];
+  const depoAdi = id => depolar.find(x => x.id == id)?.ad || '?';
+  const tarih = t => t ? new Date(t).toLocaleString('tr-TR') : '–';
+  m.innerHTML = `<div class="sg">
+    <div class="pn"><h3>Tara</h3>
+      <p class="m" style="margin-bottom:8px">Bu bilgisayarda takılı diskleri ve açık Drive'ları tarar, siteyi günceller ve oyun kütüphanesini yeniler. Tarayıcı bilgisayarda çalışır: düğmeye basınca tarayıcı "ARCHVIESS'i aç?" diye sorar, onaylayın (dosya açıcı kurulu olmalı). Pazar 13:00'te kendiliğinden de çalışır.</p>
+      <div class="satir"><a class="btn tara" href="archviess://guncelle/" style="text-decoration:none">Taramayı başlat</a><button class="btn g yenile">Durumu yenile</button></div>
+      <div style="margin-top:10px">${depolar.map(x => `<div class="fl"><span><svg width="13" height="13"><use href="#${x.tip}"/></svg> ${esc(x.ad)}</span><span class="m">Son tarama: ${tarih(x.son_tarama)}</span></div>`).join('')}</div></div>
+    <div class="pn"><h3>Klasör bağla</h3>
+      <p class="m" style="margin-bottom:8px">Bir klasörü kategoriye bağlayın: içindeki tüm videolar sonraki taramada o kategoride listelenir. Klasör, taranan depo (Drive veya disk) içinde olmalı; yolu tam (<code>E:\FİLM\EK</code>) ya da depo köküne göre (<code>FİLM\EK</code>) yazabilirsiniz.</p>
+      <div class="satir"><select class="giris kd">${depolar.map(x => `<option value="${x.id}">${esc(x.ad)}</option>`).join('')}</select></div>
+      <input class="giris kk" placeholder="Klasör yolu, örn. E:\YABANCI FİLMLER\EK" style="margin:6px 0">
+      <div class="satir"><select class="giris kc">${KAT.filter(k => k.slug != 'pc-oyun').map(k => `<option value="${k.slug}">${esc(k.ad)}</option>`).join('')}</select>
+        <select class="giris ky"><option value="">Yerli/Yabancı: otomatik</option><option value="false">Yabancı</option><option value="true">Yerli</option></select></div>
+      <label class="m" style="display:block;margin:6px 0"><input type="checkbox" class="ks"> Alt klasörler "Ad (1992-1996)" gibi seri klasörleri (içindeki her klasör ayrı eser)</label>
+      <div class="satir"><button class="btn kekle">Bağla</button><span class="m kd-durum"></span></div></div>
+    <div class="pn"><h3>Bağlı ek klasörler</h3>${ekler.length ? ekler.map(x => `<div class="fl"><span><b>${esc(x.klasor)}</b> <span class="m">· ${esc(depoAdi(x.depo_id))} · ${esc(katAdi(katId(x.kategori_slug)) || x.kategori_slug)}${x.yerli === true ? ' · yerli' : x.yerli === false ? ' · yabancı' : ''}${x.aktif ? '' : ' · duraklatıldı'}</span></span>
+      <span><button class="btn g" data-dur="${x.id}">${x.aktif ? 'Duraklat' : 'Sürdür'}</button> <button class="btn g" data-sil="${x.id}">Kaldır</button></span></div>`).join('')
+      + '<p class="m" style="margin-top:8px">Kaldırmak sadece taramayı durdurur; arşivdeki kayıtlar silinmez.</p>' : '<p class="m">Henüz ek klasör yok.</p>'}</div></div>`;
+  $('.yenile', m).onclick = () => kaynaklar();
+  $('.kekle', m).onclick = async () => {
+    const durum = $('.kd-durum', m);
+    let yol = $('.kk', m).value.trim().replace(/\//g, '\\').replace(/^[A-Za-z]:\\+(?:Drive[''’]ım\\+)?/i, '').replace(/^\\+|\\+$/g, '');
+    if (!yol) { durum.innerHTML = '<span class="uyari">Klasör yolu yazın</span>'; return; }
+    const yerli = $('.ky', m).value;
+    const r = await sb.from('ek_klasorler').insert({ depo_id: +$('.kd', m).value, klasor: yol, kategori_slug: $('.kc', m).value, yerli: yerli === '' ? null : yerli === 'true', seri: $('.ks', m).checked });
+    if (r.error) { durum.innerHTML = `<span class="uyari">${esc(r.error.message.includes('duplicate') ? 'Bu klasör zaten bağlı' : r.error.message)}</span>`; return; }
+    bildir('Klasör bağlandı: Taramayı başlatınca listeye girer'); kaynaklar();
+  };
+  m.addEventListener('click', async ev => {
+    const sil = ev.target.closest('[data-sil]'), dur = ev.target.closest('[data-dur]');
+    if (sil) { hataVarsa(await sb.from('ek_klasorler').delete().eq('id', sil.dataset.sil), 'Kaldırılamadı'); kaynaklar(); }
+    if (dur) { const x = ekler.find(k => k.id == dur.dataset.dur); hataVarsa(await sb.from('ek_klasorler').update({ aktif: !x.aktif }).eq('id', x.id), 'Kaydedilemedi'); kaynaklar(); }
+  });
+}
+
 // Ayarlar
 async function ayarlar() {
   const m = iskelet('ayar');
@@ -573,7 +617,7 @@ function girisEkrani(mesaj = '') {
   $('.gbtn', ana).onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
 }
 
-const SAYFALAR = { ozet, esles: eslesmeler, izl: izlenenler, dosya: dosyalar, ses: sesDili, ayar: ayarlar };
+const SAYFALAR = { ozet, esles: eslesmeler, izl: izlenenler, dosya: dosyalar, ses: sesDili, kaynak: kaynaklar, ayar: ayarlar };
 const yonlendir = () => (SAYFALAR[(location.hash.match(/^#\/(\w+)/) || [])[1]] || ozet)();
 
 (async () => {
