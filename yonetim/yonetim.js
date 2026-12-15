@@ -147,7 +147,7 @@ function tmdbAlanlari(d, tip, yerli = null) {
     turler: (d.genres || []).map(g => g.name),
     tmdb_puan: d.vote_count ? Math.round(d.vote_average * 10) / 10 : null, tmdb_oy: d.vote_count || null,
     imdb_id: d.external_ids?.imdb_id || d.imdb_id || null,
-    bilgiler, oyuncular: (d.credits?.cast || []).slice(0, 50).map(o => ({ ad: o.name, rol: o.character, foto: o.profile_path })), ekip: ekipListesi(d),
+    bilgiler, oyuncular: (d.credits?.cast || []).slice(0, 20).map(o => ({ ad: o.name, rol: o.character, foto: o.profile_path })), ekip: ekipListesi(d),
     _yerli: ulkeler.length ? ulkeler.includes('TR') : null,
   };
 }
@@ -478,7 +478,8 @@ async function dosyalar() {
     <div class="sayac"></div><div class="tablo"><table class="dt"></table></div><div class="satir dsay"></div>`;
   $('.dc', m).value = ds.coz;
   const yukle = async () => {
-    let q = sb.from('dosyalar').select('id,eser_id,yol,boyut,sure_sn,cozunurluk,video_codec,hdr,bit_derinligi,ses,altyazi,sezon_no,bolum_no,okuma_hatasi,durum,ekstra,eserler(baslik),depolar(ad,tip,son_harf)', { count: 'exact' }).eq('durum', 'var');
+    await kokleriYukle();
+    let q = sb.from('dosyalar').select('id,eser_id,yol,boyut,sure_sn,cozunurluk,video_codec,hdr,bit_derinligi,ses,altyazi,sezon_no,bolum_no,okuma_hatasi,durum,ekstra,eserler(baslik),depolar(ad,tip,son_harf,ayarlar)', { count: 'exact' }).eq('durum', 'var');
     if (ds.q) q = q.ilike('yol', `%${ds.q}%`);
     if (ds.coz == 'hata') q = q.not('okuma_hatasi', 'is', null); else if (ds.coz) q = q.eq('cozunurluk', ds.coz);
     const { data, count, error } = await q.order('yukseklik', { ascending: false, nullsFirst: false }).order('boyut', { ascending: false }).range(ds.sayfa * 200, ds.sayfa * 200 + 199);
@@ -501,7 +502,14 @@ async function dosyalar() {
   let t; $('.dq', m).oninput = e => { clearTimeout(t); t = setTimeout(() => { ds.q = e.target.value.trim(); ds.sayfa = 0; yukle(); }, 300); };
   yukle();
 }
-const yolTam = d => `${d.depolar?.son_harf ? d.depolar.son_harf + ':\\' : ''}${d.yol}`;
+// Depo kökü: Drive'da "I:\Drive'ım", disklerde "E:" (depolar.ayarlar.kok); yoksa son harf
+const KOKLER = {};
+async function kokleriYukle() {
+  if (Object.keys(KOKLER).length) return;
+  const { data } = await sb.from('depolar').select('ad,son_harf,ayarlar');
+  for (const d of data || []) KOKLER[d.ad] = d.ayarlar?.kok || d.son_harf || '';
+}
+const yolTam = d => { const k = d.depolar?.ayarlar?.kok || KOKLER[d.depolar?.ad] || d.depolar?.son_harf || ''; return `${k ? k + '\\' : ''}${d.yol}`; };
 document.addEventListener('click', e => {
   const c = e.target.closest('.cp'); if (!c) return;
   navigator.clipboard?.writeText(c.dataset.cp); const o = c.textContent; c.classList.add('done'); c.textContent = '✓ Kopyalandı';
@@ -511,12 +519,13 @@ document.addEventListener('click', e => {
 // Ses dili boş
 async function sesDili() {
   const m = iskelet('ses');
+  await kokleriYukle();
   const { data, error } = await sb.rpc('admin_ses_dili_bos');
   if (error) { m.innerHTML = `<p class="bos">${esc(error.message)}</p>`; return; }
   const klasorler = {};
   for (const d of data) { const k = d.yol.split('\\').slice(0, -1).join('\\'); (klasorler[k] ||= []).push(d); }
   const csv = () => {
-    const satir = ['Depo;Yol;Eser'].concat(data.map(d => [d.depo, yolTam({ yol: d.yol, depolar: { son_harf: d.son_harf } }), d.baslik || ''].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')));
+    const satir = ['Depo;Yol;Eser'].concat(data.map(d => [d.depo, yolTam({ yol: d.yol, depolar: { ad: d.depo, son_harf: d.son_harf } }), d.baslik || ''].map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + satir.join('\r\n')], { type: 'text/csv' }));
     a.download = 'ses-dili-bos.csv'; a.click();
@@ -524,7 +533,7 @@ async function sesDili() {
   m.innerHTML = `<p class="m" style="margin-bottom:10px">Ses parçasında dil etiketi olmayan <b>${sayi(data.length)}</b> dosya, ${sayi(Object.keys(klasorler).length)} klasörde. Düzelttikten sonra diski yeniden taratınca listeden düşer.</p>
     <div class="satir" style="margin-bottom:10px"><button class="btn g csv">CSV indir</button></div>
     ${Object.entries(klasorler).map(([k, l]) => `<details class="sea"><summary><span class="fn">📁 ${esc(k)}</span><span class="m">${l.length}</span></summary>
-      ${l.map(d => `<div class="ep"><button class="cp" data-cp="${esc(yolTam({ yol: d.yol, depolar: { son_harf: d.son_harf } }))}">${esc(d.yol.split('\\').pop())}</button>
+      ${l.map(d => `<div class="ep"><button class="cp" data-cp="${esc(yolTam({ yol: d.yol, depolar: { ad: d.depo, son_harf: d.son_harf } }))}">${esc(d.yol.split('\\').pop())}</button>
         <div class="m">${esc((d.ses || []).map(s => (s.dil || '??').toUpperCase() + ' ' + (s.codec || '')).join(', '))}</div></div>`).join('')}</details>`).join('')}`;
   $('.csv', m).onclick = csv;
 }

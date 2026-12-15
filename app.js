@@ -253,13 +253,13 @@ async function detay(id) {
   document.title = `${e.baslik} · ARCHVIESS Arşiv`;
   const b = e.bilgiler || {};
   let dosyalar = [];
-  if (ADMIN) { const r = await sb.from('dosyalar').select('*,depolar(ad,tip,son_harf)').eq('eser_id', id).order('sezon_no').order('bolum_no'); dosyalar = r.data || []; }
+  if (ADMIN) { const r = await sb.from('dosyalar').select('*,depolar(ad,tip,son_harf,ayarlar)').eq('eser_id', id).order('sezon_no').order('bolum_no'); dosyalar = r.data || []; }
   const izlendi = e.izlenenler?.length > 0;
   const sezonlar = (e.sezonlar || []).sort((a, b) => a.no - b.no);
   const teknik = d => [d.cozunurluk, d.video_codec, d.hdr, d.bit_hizi ? (d.bit_hizi / 1e6).toFixed(1) + ' Mbps' : '', (d.ses || []).map(s => (s.dil || '?').toUpperCase()).join('/'), boyut(d.boyut)].filter(Boolean).join(' · ');
   const eksikAcik = true;
   const sezonHtml = sezonlar.map(s => {
-    const varOlan = s.bolum_sayisi_arsiv || 0, top = Math.max(s.bolum_sayisi_tmdb || 0, varOlan, (s.bolumler || []).length);
+    const varOlan = s.bolum_sayisi_arsiv || 0, top = s.bolum_sayisi_tmdb || varOlan;
     if (!varOlan && e.arsivde && !eksikAcik) return '';
     const bolumler = (s.bolumler || []).sort((a, b) => a.no - b.no);
     const dos = dosyalar.filter(d => d.sezon_no == s.no);
@@ -328,7 +328,7 @@ function adminKutusu(e, dosyalar, asil, teknik) {
   if (!dosyalar.length) return '';
   const top = dosyalar.reduce((t, d) => t + (d.boyut || 0), 0);
   const ilk = asil[0] || dosyalar[0];
-  const tamYol = d => (d.depolar?.son_harf || '') + '\\' + d.yol;
+  const tamYol = d => (d.depolar?.ayarlar?.kok || d.depolar?.son_harf || '') + '\\' + d.yol;  // Drive'da kök "I:\Drive'ım", disklerde "E:"
   return `<div class="pn" style="margin-top:12px"><h3>Teknik (admin)</h3>
     <div class="fl"><span>Dosya</span><span>${dosyalar.length}${dosyalar.length != asil.length ? ` (${dosyalar.length - asil.length} ekstra)` : ''}</span></div>
     <div class="fl"><span>Toplam boyut</span><span>${boyut(top)}</span></div>
@@ -340,7 +340,7 @@ function adminKutusu(e, dosyalar, asil, teknik) {
         <button class="cp" data-cp="${esc(tamYol(d))}">${esc(tamYol(d))}</button>
         <a class="btn g ac-ac" href="archviess://ac/?yol=${encodeURIComponent(tamYol(d))}" title="Bu bilgisayarda Dosya Gezgini'nde göster (bir kez kurulum gerekir)">📂 Dosya gezgininde aç</a>
         ${d.depolar?.tip === 'drive' && d.drive_id ? `<a class="btn g ac-ac" target="_blank" rel="noopener" href="https://drive.google.com/file/d/${encodeURIComponent(d.drive_id)}/view" title="Dosyayı Drive'da doğrudan aç (dosyaya erişimi olan Google hesabıyla)">☁ Drive'da aç</a>` : ''}
-        ${d.depolar?.tip === 'drive' ? `<a class="btn g ac-ac" target="_blank" rel="noopener" href="https://drive.google.com/drive/search?q=${encodeURIComponent(String(d.yol).split(/[\\/]/).pop())}" title="Drive'da dosya adıyla ara (tarayıcında Drive hesabı açık olmalı)">☁ Drive'da ara</a>` : ''}</div>`; }).join('')}
+        ${d.depolar?.tip === 'drive' && !d.drive_id ? `<a class="btn g ac-ac" target="_blank" rel="noopener" href="https://drive.google.com/drive/search?q=${encodeURIComponent(String(d.yol).split(/[\\/]/).pop())}" title="Drive'da dosya adıyla ara (tarayıcında Drive hesabı açık olmalı)">☁ Drive'da ara</a>` : ''}</div>`; }).join('')}
     <div class="m" style="margin-top:6px">Yol: tıkla, panoya kopyalanır. Dosya Gezgini düğmesi sadece diski ya da Drive'ı takılı olan kendi bilgisayarında çalışır.</div></div>`;
 }
 document.addEventListener('click', e => {
