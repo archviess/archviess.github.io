@@ -114,5 +114,5 @@ export function rozetler(konumlar = [], telegram = false) {
 
 export function posterHtml(e, boyutu = 'w342') {
   const p = resim(e.poster_yolu, boyutu);
-  return p ? `<img src="${p}" alt="" loading="lazy" decoding="async">` : `<span class="yok"><span class="yl">${LOGO_SVG}</span><span class="yb">${esc(e.baslik)}</span></span>`;
+  return p ? `<img src="${p}" alt="" loading="lazy" decoding="async">` : `<span class="yok"><svg viewBox="0 0 560 97" aria-hidden="true"><use href="#logo"/></svg><span>${esc(e.baslik)}</span></span>`;
 }
