@@ -66,8 +66,10 @@ main{padding:14px 16px 40px;max-width:1400px;margin:0 auto}
 .po{width:100%;aspect-ratio:2/3;border-radius:8px;position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line)}
 .po img{width:100%;height:100%;object-fit:cover;display:block}
 .po{container-type:inline-size}
-.po .yok{position:absolute;inset:0;display:flex;align-items:flex-end;padding:8px;font-size:12px;font-weight:700;color:#cfcfcf;background:#000;line-height:1.25}
-.po .yok::before{content:"ARCHVIESS";position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font-size:10.5cqw;font-weight:600;letter-spacing:.16em;padding-left:.16em;color:#fff;text-shadow:0 .08em .18em rgba(255,255,255,.35),0 .12em .3em rgba(0,0,0,.9)}
+.po .yok{position:absolute;inset:0;display:flex;align-items:flex-end;padding:8px;font-size:12px;font-weight:700;color:var(--mu);line-height:1.25}
+.po .yok svg{position:absolute;left:8%;top:36%;width:84%;transform:translateY(-50%);color:var(--ac)}
+.po .yok span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden}
+@container (max-width:90px){.po .yok span{display:none}}
 .it.w .po{box-shadow:0 0 0 2.5px var(--gr);border-color:transparent}
 .it.gone .po,.it.gone .x{opacity:.42}
 .rz{position:absolute;top:6px;right:6px;display:flex;gap:3px}
