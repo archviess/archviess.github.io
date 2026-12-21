@@ -562,26 +562,50 @@ async function ozetsizler() {
   });
 }
 
-// Kaynaklar: taramayı başlat ve klasör bağla
+// Kategori → bağlı klasörler. Sabit klasörler deponun son taramasından (kok_yollar + ayarlar.klasorler), ekler ek_klasorler'den gelir.
+function kategoriKlasorleri(depolar, ekler) {
+  const liste = ekler.map(x => ({ slug: x.kategori_slug, depo: depolar.find(y => y.id == x.depo_id), yol: x.klasor, ek: true, aktif: x.aktif }));
+  for (const x of depolar) {
+    const kural = Object.entries(x.ayarlar?.klasorler || {}).sort((a, b) => b[0].length - a[0].length);
+    for (const yol of x.kok_yollar || []) {
+      if (liste.some(l => l.ek && l.depo?.id == x.id && l.yol == yol)) continue;
+      // Kuralı olmayan klasör son taramada yoktu (eski kayıt): gösterme
+      const slug = kural.find(([k]) => yol == k || yol.startsWith(k + '\\'))?.[1];
+      if (slug) liste.push({ slug, depo: x, yol, ek: false, aktif: true });
+    }
+  }
+  return liste;
+}
+
+// Kaynaklar: kategorilerin klasörleri, taramayı başlat ve klasör bağla
 async function kaynaklar() {
   const m = iskelet('kaynak');
   const [d, e] = await Promise.all([
-    sb.from('depolar').select('id,ad,tip,kimlik,son_harf,son_tarama,son_gorulme').in('tip', ['drive', 'harddisk']).order('ad'),
+    sb.from('depolar').select('id,ad,tip,kimlik,son_harf,son_tarama,son_gorulme,kok_yollar,ayarlar').in('tip', ['drive', 'harddisk']).order('ad'),
     sb.from('ek_klasorler').select('*').order('id'),
   ]);
   if (e.error) { m.innerHTML = `<p class="bos">${esc(e.error.message)}<br>Veritabanı güncellemesi (018) henüz uygulanmamış olabilir. Bilgisayarda guncelle.bat bir kez çalışınca uygulanır.</p>`; return; }
   const depolar = d.data || [], ekler = e.data || [];
   const depoAdi = id => depolar.find(x => x.id == id)?.ad || '?';
   const tarih = t => t ? new Date(t).toLocaleString('tr-TR') : '–';
+  const bagli = kategoriKlasorleri(depolar, ekler);
+  const klasorSatiri = (x, i) => `<div class="fl"><span>${x.depo ? `<svg width="13" height="13"><use href="#${x.depo.tip}"/></svg> ` : ''}<b>${esc(x.yol)}</b> <span class="m">· ${esc(x.depo?.ad || '?')}${x.ek ? ' · panelden bağlandı' : ''}${x.aktif ? '' : ' · duraklatıldı'}</span></span><span class="m" data-say="${i}"></span></div>`;
+  const kategoriBlogu = k => {
+    const satirlar = bagli.map((x, i) => x.slug == k.slug ? klasorSatiri(x, i) : '').join('');
+    return `<div style="margin-top:10px"><b>${esc(k.ad)}</b>${satirlar || `<div class="m">${k.slug == 'pc-oyun' ? 'GOG Galaxy oyun kütüphanesinden gelir' : 'Bağlı klasör yok'}</div>`}</div>`;
+  };
   m.innerHTML = `<div class="sg">
+    <div class="pn"><h3>Kategorilerin klasörleri</h3>
+      <p class="m">Her kategorinin hangi klasörlerden tarandığı ve o klasörden arşivdeki dosya sayısı. Son taramadaki duruma göredir.</p>
+      ${KAT.map(kategoriBlogu).join('')}</div>
     <div class="pn"><h3>Tara</h3>
       <p class="m" style="margin-bottom:8px">Bu bilgisayarda takılı diskleri ve açık Drive'ları tarar, siteyi günceller ve oyun kütüphanesini yeniler. Tarayıcı bilgisayarda çalışır: düğmeye basınca tarayıcı "ARCHVIESS'i aç?" diye sorar, onaylayın (dosya açıcı kurulu olmalı). Pazar 13:00'te kendiliğinden de çalışır.</p>
       <div class="satir"><a class="btn tara" href="archviess://guncelle/" style="text-decoration:none">Taramayı başlat</a><button class="btn g yenile">Durumu yenile</button></div>
       <div style="margin-top:10px">${depolar.map(x => `<div class="fl"><span><svg width="13" height="13"><use href="#${x.tip}"/></svg> ${esc(x.ad)}</span><span class="m">Son tarama: ${tarih(x.son_tarama)}</span></div>`).join('')}</div></div>
     <div class="pn"><h3>Klasör bağla</h3>
-      <p class="m" style="margin-bottom:8px">Bir klasörü kategoriye bağlayın: içindeki tüm videolar sonraki taramada o kategoride listelenir. Klasör, taranan depo (Drive veya disk) içinde olmalı; yolu tam (<code>E:\FİLM\EK</code>) ya da depo köküne göre (<code>FİLM\EK</code>) yazabilirsiniz.</p>
+      <p class="m" style="margin-bottom:8px">Bir klasörü kategoriye bağlayın: içindeki tüm videolar sonraki taramada o kategoride listelenir. Klasör, taranan depo (Drive veya disk) içinde olmalı; yolu tam (<code>E:\\FİLM\\EK</code>) ya da depo köküne göre (<code>FİLM\\EK</code>) yazabilirsiniz.</p>
       <div class="satir"><select class="giris kd">${depolar.map(x => `<option value="${x.id}">${esc(x.ad)}</option>`).join('')}</select></div>
-      <input class="giris kk" placeholder="Klasör yolu, örn. E:\YABANCI FİLMLER\EK" style="margin:6px 0">
+      <input class="giris kk" placeholder="Klasör yolu, örn. E:\\YABANCI FİLMLER\\EK" style="margin:6px 0">
       <div class="satir"><select class="giris kc">${KAT.filter(k => k.slug != 'pc-oyun').map(k => `<option value="${k.slug}">${esc(k.ad)}</option>`).join('')}</select>
         <select class="giris ky"><option value="">Yerli/Yabancı: otomatik</option><option value="false">Yabancı</option><option value="true">Yerli</option></select></div>
       <label class="m" style="display:block;margin:6px 0"><input type="checkbox" class="ks"> Alt klasörler "Ad (1992-1996)" gibi seri klasörleri (içindeki her klasör ayrı eser)</label>
@@ -589,6 +613,14 @@ async function kaynaklar() {
     <div class="pn"><h3>Bağlı ek klasörler</h3>${ekler.length ? ekler.map(x => `<div class="fl"><span><b>${esc(x.klasor)}</b> <span class="m">· ${esc(depoAdi(x.depo_id))} · ${esc(katAdi(katId(x.kategori_slug)) || x.kategori_slug)}${x.yerli === true ? ' · yerli' : x.yerli === false ? ' · yabancı' : ''}${x.aktif ? '' : ' · duraklatıldı'}</span></span>
       <span><button class="btn g" data-dur="${x.id}">${x.aktif ? 'Duraklat' : 'Sürdür'}</button> <button class="btn g" data-sil="${x.id}">Kaldır</button></span></div>`).join('')
       + '<p class="m" style="margin-top:8px">Kaldırmak sadece taramayı durdurur; arşivdeki kayıtlar silinmez.</p>' : '<p class="m">Henüz ek klasör yok.</p>'}</div></div>`;
+  bagli.forEach(async (x, i) => {
+    if (!x.depo) return;
+    // LIKE deseninde ters bölü, % ve _ kaçırılır
+    const desen = (x.yol + '\\').replace(/[\\%_]/g, '\\$&') + '%';
+    const r = await sb.from('dosyalar').select('id', { count: 'exact', head: true }).eq('depo_id', x.depo.id).eq('durum', 'var').like('yol', desen);
+    const y = $(`[data-say="${i}"]`, m);
+    if (y && !r.error) y.textContent = `${sayi(r.count)} dosya`;
+  });
   $('.yenile', m).onclick = () => kaynaklar();
   $('.kekle', m).onclick = async () => {
     const durum = $('.kd-durum', m);
