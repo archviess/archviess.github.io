@@ -1,4 +1,4 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { createClient } from './kutuphane/supabase-2.120.1.js';
 import { SUPABASE_URL, SUPABASE_KEY } from './ayar.js';
 import { LOGO_SVG, grupLogosu, MIMARLIK_EKI, TG_SIMGE, GMAIL_SIMGE, ROZETLER } from './logolar.js';
 
