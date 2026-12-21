@@ -1,6 +1,12 @@
 // ARCHVIESS Arşiv: yönetim paneli (/yonetim). Herkese açık sayfada bağlantısı yoktur.
 import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, posterHtml, gosterimAdi } from '../ortak.js';
 
+// Panel başka bir sitenin içine (iframe) gömülürse hiçbir şey gösterme (GitHub Pages X-Frame-Options gönderemiyor)
+if (window.top !== window.self) {
+  document.documentElement.replaceChildren();
+  throw new Error('Panel başka bir sayfanın içinde açılamaz.');
+}
+
 const ust = ustCubuk({ arama: false, rastgele: false, admin: true });
 const ana = document.createElement('div');
 document.body.append(ana);
