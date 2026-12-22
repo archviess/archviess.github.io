@@ -328,6 +328,7 @@ function oyunSatiri(e) {
         ${b.igdb_istek ? `<span class="durum belirsiz">IGDB isteği bekliyor: ${esc(b.igdb_istek)}</span>` : ''}${b.igdb_istek_sonuc ? `<span class="durum yok">${esc(b.igdb_istek_sonuc)}</span>` : ''}</div>
       <div class="satir"><input class="oyun-igdb" type="search" placeholder="IGDB / Steam / SteamDB bağlantısı, IGDB numarası ya da oyun adı"></div>
       <div class="satir"><input class="oyun-kapak" type="search" placeholder="Ya da kapak resmi adresi (https://…)"><button class="btn oyun-btn">Kaydet</button></div>
+      <div class="satir"><label class="m"><input type="checkbox" data-alan="gizli"${e.gizli ? ' checked' : ''}> Sitede gizle (oyun değil)</label></div>
     </div></div>`;
 }
 function esSatiri(e) {
