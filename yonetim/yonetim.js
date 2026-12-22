@@ -326,7 +326,7 @@ function oyunSatiri(e) {
     <div style="min-width:0">
       <div><b>${esc(e.baslik)}</b> ${e.yil ? `<span class="m">(${e.yil})</span>` : ''} <span class="m">${esc((b.platformlar || []).join(', '))}</span>
         ${b.igdb_istek ? `<span class="durum belirsiz">IGDB isteği bekliyor: ${esc(b.igdb_istek)}</span>` : ''}${b.igdb_istek_sonuc ? `<span class="durum yok">${esc(b.igdb_istek_sonuc)}</span>` : ''}</div>
-      <div class="satir"><input class="oyun-igdb" type="search" placeholder="IGDB bağlantısı (igdb.com/games/…), IGDB numarası ya da oyun adı"></div>
+      <div class="satir"><input class="oyun-igdb" type="search" placeholder="IGDB / Steam / SteamDB bağlantısı, IGDB numarası ya da oyun adı"></div>
       <div class="satir"><input class="oyun-kapak" type="search" placeholder="Ya da kapak resmi adresi (https://…)"><button class="btn oyun-btn">Kaydet</button></div>
     </div></div>`;
 }
