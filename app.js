@@ -88,7 +88,7 @@ function listeIskelet() {
   const nf = Object.values(durum.f).filter(Boolean).length;
   ana.innerHTML = `
     <nav class="tabs">${SEKMELER.map(([k, a]) => `<button class="tab${durum.sekme == k ? ' on' : ''}" data-sekme="${k}">${a} <small class="sk-${k}"></small></button>`).join('')}
-      <button class="tab" data-git="#/istatistik">İstatistik</button></nav>
+      <button class="tab" data-git="#/istek">İstekler</button><button class="tab" data-git="#/istatistik">İstatistik</button></nav>
     <div class="chips">${katlar.map(k => `<button class="chip${durum.kat == k.id ? ' on' : ''}" data-kat="${k.id}">${esc(k.ad)}</button>`).join('')}
       <span class="sep"></span><button class="chip${durum.yerli === true ? ' on' : ''}" data-yerli="1">Yerli</button><button class="chip${durum.yerli === false ? ' on' : ''}" data-yerli="0">Yabancı</button></div>
     <div class="tb"><span>Sırala</span><select class="srt">
@@ -370,6 +370,7 @@ async function yonlendir() {
   if (m) return detay(+m[1]);
   document.title = 'ARCHVIESS Arşiv';
   if (h == '#/istatistik') return istatistik();
+  if (h == '#/istek') { const { istekSayfasi } = await import('./istek.js'); return istekSayfasi(ana, { admin: ADMIN }); }
   listeIskelet();
 }
 
