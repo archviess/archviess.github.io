@@ -47,8 +47,8 @@ export async function istekSayfasi(ana, { admin = false } = {}) {
   ana.innerHTML = `<nav class="tabs"><a class="tab" href="#/" style="text-decoration:none">← Liste</a><button class="tab on">İstekler</button></nav>
     <main class="ist">
       <div class="pn ist-yeni"><h3>İçerik iste</h3>
-        <p class="m" style="margin-bottom:8px">Arşivde olmayan bir film veya dizi mi istiyorsun? Ara, seç, gönder. Aynı içerik istenmişse oyunu eklenir.</p>
-        <div class="ist-ara"><input class="giris" type="search" placeholder="Film veya dizi adı…" aria-label="İçerik ara" enterkeyhint="search"><button class="btn">Ara</button></div>
+        <p class="m" style="margin-bottom:8px">Arşivde olmayan bir film veya dizi mi istiyorsun? Adını yaz ya da IMDb/TMDB bağlantısını yapıştır, seç, gönder. Aynı içerik istenmişse oyunu eklenir.</p>
+        <div class="ist-ara"><input class="giris" type="search" placeholder="Film/dizi adı, IMDb veya TMDB bağlantısı…" aria-label="İçerik ara" enterkeyhint="search"><button class="btn">Ara</button></div>
         <div class="ist-sonuc"></div></div>
       <div class="chips ist-f"></div>
       <div class="tb"><span>Sırala</span><select class="srt ist-sira">${SIRA.map(([k, a]) => `<option value="${k}"${durum.sira == k ? ' selected' : ''}>${a}</option>`).join('')}</select></div>
