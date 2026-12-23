@@ -216,7 +216,7 @@ async function sezonlariYaz(eserId, d) {
 }
 
 // ─── Sekmeler ───
-const SEKMELER = [['ozet', 'Özet'], ['esles', 'Eşleşmeler'], ['izl', 'İzlediklerim'], ['dosya', 'Dosyalar'], ['ses', 'Ses dili boş'], ['ozetsiz', 'Özetsiz'], ['kaynak', 'Kaynaklar'], ['ayar', 'Ayarlar']];
+const SEKMELER = [['ozet', 'Özet'], ['esles', 'Eşleşmeler'], ['izl', 'İzlediklerim'], ['dosya', 'Dosyalar'], ['ses', 'Ses dili boş'], ['istek', 'İstekler'], ['ozetsiz', 'Özetsiz'], ['kaynak', 'Kaynaklar'], ['ayar', 'Ayarlar']];
 function iskelet(aktif) {
   ana.innerHTML = `<nav class="tabs">${SEKMELER.map(([k, a]) => `<a class="tab${k == aktif ? ' on' : ''}" href="#/${k}" style="text-decoration:none">${a}</a>`).join('')}
     <span style="flex:1"></span><a class="tab" href="../" style="text-decoration:none">Siteye git ↗</a><button class="tab cikis">Çıkış</button></nav><main><div class="yukleniyor">Yükleniyor…</div></main>`;
@@ -545,6 +545,67 @@ async function sesDili() {
   $('.csv', m).onclick = csv;
 }
 
+
+// İçerik istekleri: bekleme listesi, durum, notlar; admin kendi isteğini de ekler
+const IST_DURUM = { bekliyor: 'Bekliyor', indirilecek: 'İndirilecek', 'sezon-bekleniyor': 'Sezon bekleniyor', indirilebilir: 'İndirilebilir', eklendi: 'Eklendi', reddedildi: 'Reddedildi' };
+async function istekler() {
+  const m = iskelet('istek');
+  const durumSuz = sessionStorage.getItem('ist_d') || '';
+  let q = sb.from('istekler').select('*,istek_notlari(id,yazar,takma_ad,metin,gizli,olusturma)').order('oy', { ascending: false }).order('olusturma', { ascending: false }).limit(500);
+  if (durumSuz) q = q.eq('durum', durumSuz);
+  const { data, error } = await q;
+  if (error) { m.innerHTML = `<p class="bos">${esc(error.message)}</p>`; return; }
+  const tarih = t => new Date(t).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+  const bekleyen = data.filter(r => r.durum == 'bekliyor').length;
+  m.innerHTML = `<div class="pn" style="margin-bottom:12px"><h3>Archviess isteği ekle</h3>
+      <div class="satir"><input class="giris ia" placeholder="Film/dizi adı, TMDB bağlantısı ya da tt…" style="flex:1"><button class="btn ib-ara">Ara</button></div>
+      <div class="ia-sonuc" style="display:grid;gap:8px;margin-top:8px"></div></div>
+    <div class="chips" style="padding:0 0 10px;border:0"><button class="chip${durumSuz ? '' : ' on'}" data-fd="">Hepsi (${data.length})</button>${Object.entries(IST_DURUM).map(([k, a]) => `<button class="chip${durumSuz == k ? ' on' : ''}" data-fd="${k}">${a}</button>`).join('')}</div>
+    ${durumSuz ? '' : `<p class="m" style="margin-bottom:10px">Bekleyen: <b>${bekleyen}</b></p>`}
+    <div class="il">${data.length ? data.map(r => `<article class="ist-k" data-id="${r.id}">
+      <div class="ist-po">${r.poster_yolu ? `<img src="${resim(r.poster_yolu, 'w154')}" alt="" loading="lazy">` : ''}</div>
+      <div class="ist-bilgi"><b>${esc(r.baslik)}</b>
+        <div class="m">${r.yil || ''} · ${r.tmdb_tip == 'tv' ? 'Dizi' : 'Film'}${r.sezon_no ? ` · ${r.sezon_no}. sezon` : ''} · ${r.kaynak == 'archviess' ? 'Archviess' : esc(r.takma_ad || 'Ziyaretçi')} · ${tarih(r.olusturma)} · ▲ ${r.oy}</div>
+        <div class="ist-alt"><select class="srt i-d">${Object.entries(IST_DURUM).map(([k, a]) => `<option value="${k}"${r.durum == k ? ' selected' : ''}>${a}</option>`).join('')}</select>
+          <button class="btn g i-g">${r.gizli ? 'Göster' : 'Gizle'}</button><button class="btn g i-s">Sil</button>
+          <a class="btn g" target="_blank" rel="noopener" href="https://www.themoviedb.org/${r.tmdb_tip}/${r.tmdb_id}">TMDB ↗</a></div>
+        <div class="ist-notlar">${(r.istek_notlari || []).sort((a, b) => a.olusturma < b.olusturma ? -1 : 1).map(n => `<div class="ist-n${n.yazar == 'admin' ? ' ad' : ''}" data-n="${n.id}"><div class="m"><b>${n.yazar == 'admin' ? 'Archviess' : esc(n.takma_ad || 'Ziyaretçi')}</b> · ${tarih(n.olusturma)}${n.gizli ? ' · gizli' : ''}
+            <button class="chip n-g">${n.gizli ? 'göster' : 'gizle'}</button><button class="chip n-s">sil</button></div><div>${esc(n.metin)}</div></div>`).join('')}
+          <div class="satir"><input class="giris i-nt" maxlength="500" placeholder="Not yaz (Archviess adıyla görünür)" style="flex:1"><button class="btn g i-nk">Ekle</button></div></div>
+      </div></article>`).join('') : '<p class="bos">İstek yok.</p>'}</div>`;
+  m.onclick = async e => {
+    const f = e.target.closest('[data-fd]'); if (f) { sessionStorage.setItem('ist_d', f.dataset.fd); return istekler(); }
+    const kart = e.target.closest('.ist-k'); const id = kart && +kart.dataset.id;
+    if (e.target.closest('.i-g')) { const r = data.find(x => x.id == id); hataVarsa(await sb.from('istekler').update({ gizli: !r.gizli }).eq('id', id), 'Güncellenemedi'); return istekler(); }
+    if (e.target.closest('.i-s')) { if (!confirm('İstek ve notları silinsin mi?')) return; hataVarsa(await sb.from('istekler').delete().eq('id', id), 'Silinemedi'); return istekler(); }
+    if (e.target.closest('.i-nk')) { const t = $('.i-nt', kart).value.trim(); if (!t) return; hataVarsa(await sb.from('istek_notlari').insert({ istek_id: id, yazar: 'admin', metin: t.slice(0, 500) }), 'Not eklenemedi'); return istekler(); }
+    const n = e.target.closest('[data-n]');
+    if (n && e.target.closest('.n-s')) { hataVarsa(await sb.from('istek_notlari').delete().eq('id', +n.dataset.n), 'Silinemedi'); return istekler(); }
+    if (n && e.target.closest('.n-g')) { const nn = data.flatMap(r => r.istek_notlari).find(x => x.id == +n.dataset.n); hataVarsa(await sb.from('istek_notlari').update({ gizli: !nn.gizli }).eq('id', nn.id), 'Güncellenemedi'); return istekler(); }
+  };
+  m.onchange = async e => { const s = e.target.closest('.i-d'); if (!s) return; const id = +s.closest('.ist-k').dataset.id; hataVarsa(await sb.from('istekler').update({ durum: s.value }).eq('id', id), 'Güncellenemedi'); bildir('Durum güncellendi.'); };
+  const sonuc = $('.ia-sonuc', m);
+  const ara = async () => {
+    const a = $('.ia', m).value.trim(); if (!a) return;
+    sonuc.innerHTML = '<p class="m">Aranıyor…</p>';
+    try {
+      const r = (await tmdbAra(a)).filter(x => x.tip == 'movie' || x.tip == 'tv').slice(0, 8);
+      sonuc.innerHTML = r.map((x, i) => `<div class="ist-r"><div class="ist-po">${x.poster ? `<img src="${resim(x.poster, 'w154')}" alt="">` : ''}</div>
+        <div class="ist-bilgi"><b>${esc(x.ad)}</b><div class="m">${x.yil || ''} · ${x.tip == 'tv' ? 'Dizi' : 'Film'}</div>
+        <div class="satir">${x.tip == 'tv' ? '<input class="giris sz" type="number" min="1" placeholder="Sezon (ops.)" style="width:120px">' : ''}<button class="btn" data-ek="${i}">İstek ekle</button></div></div></div>`).join('') || '<p class="m">Sonuç yok.</p>';
+      sonuc._r = r;
+    } catch (er) { sonuc.innerHTML = `<p class="uyari">${esc(er.message)}</p>`; }
+  };
+  $('.ib-ara', m).onclick = ara;
+  $('.ia', m).addEventListener('keydown', e => { if (e.key == 'Enter') ara(); });
+  sonuc.onclick = async e => {
+    const b = e.target.closest('[data-ek]'); if (!b) return;
+    const x = sonuc._r[+b.dataset.ek], sz = +($('.sz', b.parentElement)?.value || 0) || null;
+    hataVarsa(await sb.from('istekler').insert({ kaynak: 'archviess', tmdb_id: x.id, tmdb_tip: x.tip, sezon_no: sz, baslik: x.ad, yil: x.yil ? +x.yil : null, poster_yolu: x.poster || null, durum: sz ? 'sezon-bekleniyor' : 'bekliyor' }), 'Eklenemedi (zaten var olabilir)');
+    bildir('İstek eklendi.'); istekler();
+  };
+}
+
 // Özeti olmayan eserler: elle Türkçe özet yaz
 async function ozetsizler() {
   const m = iskelet('ozetsiz');
@@ -705,7 +766,7 @@ function girisEkrani(mesaj = '') {
   $('.gbtn', ana).onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
 }
 
-const SAYFALAR = { ozet, esles: eslesmeler, izl: izlenenler, dosya: dosyalar, ses: sesDili, ozetsiz: ozetsizler, kaynak: kaynaklar, ayar: ayarlar };
+const SAYFALAR = { ozet, esles: eslesmeler, izl: izlenenler, dosya: dosyalar, ses: sesDili, istek: istekler, ozetsiz: ozetsizler, kaynak: kaynaklar, ayar: ayarlar };
 const yonlendir = () => (SAYFALAR[(location.hash.match(/^#\/(\w+)/) || [])[1]] || ozet)();
 
 (async () => {
