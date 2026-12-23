@@ -13,7 +13,7 @@ const adHatirla = () => localStorage.getItem('istek_takma_ad') || '';
 async function cagri(govde) {
   const r = await fetch(ISTEK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify(govde) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.hata || 'Bir sorun oluştu.'), { veri: j });
+  if (!r.ok) throw Object.assign(new Error((j.hata || 'Bir sorun oluştu.') + (j.detay ? ' [' + j.detay + ']' : '')), { veri: j });
   return j;
 }
 
