@@ -559,6 +559,7 @@ async function istekler() {
   const bekleyen = data.filter(r => r.durum == 'bekliyor').length;
   m.innerHTML = `<div class="pn" style="margin-bottom:12px"><h3>Archviess isteği ekle</h3>
       <div class="satir"><input class="giris ia" placeholder="Film/dizi adı, TMDB bağlantısı ya da tt…" style="flex:1"><button class="btn ib-ara">Ara</button></div>
+      <input class="giris ia-not" maxlength="500" placeholder="Not (isteğe bağlı, Archviess adıyla görünür; ardından sonuçtan \"İstek ekle\" de)" style="width:100%;margin-top:8px">
       <div class="ia-sonuc" style="display:grid;gap:8px;margin-top:8px"></div></div>
     <div class="chips" style="padding:0 0 10px;border:0"><button class="chip${durumSuz ? '' : ' on'}" data-fd="">Hepsi (${data.length})</button>${Object.entries(IST_DURUM).map(([k, a]) => `<button class="chip${durumSuz == k ? ' on' : ''}" data-fd="${k}">${a}</button>`).join('')}</div>
     ${durumSuz ? '' : `<p class="m" style="margin-bottom:10px">Bekleyen: <b>${bekleyen}</b></p>`}
@@ -593,7 +594,7 @@ async function istekler() {
       sonuc.innerHTML = r.map((x, i) => `<div class="ist-r"><div class="ist-po">${x.poster ? `<img src="${resim(x.poster, 'w154')}" alt="">` : ''}</div>
         <div class="ist-bilgi"><b>${esc(x.ad)}</b><div class="m">${x.yil || ''} · ${x.tip == 'tv' ? 'Dizi' : 'Film'}</div>
         <div class="satir">${x.tip == 'tv' ? '<input class="giris sz" type="number" min="1" placeholder="Sezon (ops.)" style="width:120px">' : ''}</div>
-        <input class="giris nt" maxlength="500" placeholder="Not (isteğe bağlı, Archviess adıyla görünür)" style="width:100%"><button class="btn" data-ek="${i}">İstek ekle</button></div></div>`).join('') || '<p class="m">Sonuç yok.</p>';
+<button class="btn" data-ek="${i}">İstek ekle</button></div></div>`).join('') || '<p class="m">Sonuç yok.</p>';
       sonuc._r = r;
     } catch (er) { sonuc.innerHTML = `<p class="uyari">${esc(er.message)}</p>`; }
   };
@@ -601,7 +602,7 @@ async function istekler() {
   $('.ia', m).addEventListener('keydown', e => { if (e.key == 'Enter') ara(); });
   sonuc.onclick = async e => {
     const b = e.target.closest('[data-ek]'); if (!b) return;
-    const x = sonuc._r[+b.dataset.ek], kap = b.parentElement, sz = +($('.sz', kap)?.value || 0) || null, not = $('.nt', kap).value.trim();
+    const x = sonuc._r[+b.dataset.ek], kap = b.parentElement, sz = +($('.sz', kap)?.value || 0) || null, not = $('.ia-not', m).value.trim();
     const yeni = hataVarsa(await sb.from('istekler').insert({ kaynak: 'archviess', tmdb_id: x.id, tmdb_tip: x.tip, sezon_no: sz, baslik: x.ad, yil: x.yil ? +x.yil : null, poster_yolu: x.poster || null, durum: sz ? 'sezon-bekleniyor' : 'bekliyor' }).select('id').single(), 'Eklenemedi (zaten var olabilir)');
     if (not) hataVarsa(await sb.from('istek_notlari').insert({ istek_id: yeni.id, yazar: 'admin', metin: not.slice(0, 500) }), 'İstek eklendi ama not eklenemedi');
     bildir('İstek eklendi.'); istekler();
