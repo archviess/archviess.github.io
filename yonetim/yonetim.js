@@ -596,17 +596,33 @@ async function kaynaklar() {
   const depoAdi = id => depolar.find(x => x.id == id)?.ad || '?';
   const tarih = t => t ? new Date(t).toLocaleString('tr-TR') : '–';
   const bagli = kategoriKlasorleri(depolar, ekler);
-  const klasorSatiri = (x, i) => `<div class="fl"><span>${x.depo ? `<svg width="13" height="13"><use href="#${x.depo.tip}"/></svg> ` : ''}<b>${esc(x.yol)}</b> <span class="m">· ${esc(x.depo?.ad || '?')}${x.ek ? ' · panelden bağlandı' : ''}${x.aktif ? '' : ' · duraklatıldı'}</span></span><span class="m" data-say="${i}"></span></div>`;
+  // Bu bilgisayarda Dosya Gezgini'nde açar (archviess-ac.ps1). Harddiskte seri numarasıyla takılı sürücü aranır, yoksa "takılı değil" uyarısı çıkar.
+  const acBag = x => {
+    const kok = (x.depo.tip == 'drive' ? x.depo.ayarlar?.kok || x.depo.son_harf : x.depo.son_harf || x.depo.ayarlar?.kok) || '';
+    if (!/^[A-Za-z]:/.test(kok)) return '';
+    const p = new URLSearchParams({ yol: kok.replace(/\\+$/, '') + '\\' + x.yol });
+    if (x.depo.tip == 'harddisk') { p.set('seri', x.depo.kimlik); p.set('disk', x.depo.ad); }
+    return ` <a class="btn g" href="archviess://ac/?${esc(p.toString())}" title="Bu bilgisayarda Dosya Gezgini'nde aç" style="text-decoration:none;padding:2px 8px">📂 Aç</a>`;
+  };
+  // Drive klasörü: tarayıcıda Google Drive'da açar (kimlik ve hesap taramada okunur)
+  const driveBag = x => {
+    const id = x.depo.tip == 'drive' && x.depo.ayarlar?.klasor_drive_id?.[x.yol];
+    if (!id) return '';
+    const hesap = x.depo.ayarlar?.drive_hesabi;
+    const url = `https://drive.google.com/drive/folders/${encodeURIComponent(id)}${hesap ? '?authuser=' + encodeURIComponent(hesap) : ''}`;
+    return ` <a class="btn g" href="${esc(url)}" target="_blank" rel="noopener" title="Google Drive'da tarayıcıda aç" style="text-decoration:none;padding:2px 8px">☁ Drive</a>`;
+  };
+  const klasorSatiri = (x, i) => `<div class="fl"><span>${x.depo ? `<svg width="13" height="13"><use href="#${x.depo.tip}"/></svg> ` : ''}<b>${esc(x.yol)}</b> <span class="m">· ${esc(x.depo?.ad || '?')}${x.ek ? ' · panelden bağlandı' : ''}${x.aktif ? '' : ' · duraklatıldı'}</span></span><span style="white-space:nowrap"><span class="m" data-say="${i}"></span>${x.depo ? acBag(x) + driveBag(x) : ''}</span></div>`;
   const kategoriBlogu = k => {
     const satirlar = bagli.map((x, i) => x.slug == k.slug ? klasorSatiri(x, i) : '').join('');
     return `<div style="margin-top:10px"><b>${esc(k.ad)}</b>${satirlar || `<div class="m">${k.slug == 'pc-oyun' ? 'GOG Galaxy oyun kütüphanesinden gelir' : 'Bağlı klasör yok'}</div>`}</div>`;
   };
   m.innerHTML = `<div class="sg">
     <div class="pn"><h3>Kategorilerin klasörleri</h3>
-      <p class="m">Her kategorinin hangi klasörlerden tarandığı ve o klasörden arşivdeki dosya sayısı. Son taramadaki duruma göredir.</p>
+      <p class="m">Her kategorinin hangi klasörlerden tarandığı ve o klasörden arşivdeki dosya sayısı. Son taramadaki duruma göredir. 📂 Aç, klasörü bu bilgisayarda Dosya Gezgini'nde açar; disk takılı değilse uyarır. ☁ Drive, Drive klasörünü tarayıcıda açar.</p>
       ${KAT.map(kategoriBlogu).join('')}</div>
     <div class="pn"><h3>Tara</h3>
-      <p class="m" style="margin-bottom:8px">Bu bilgisayarda takılı diskleri ve açık Drive'ları tarar, siteyi günceller ve oyun kütüphanesini yeniler. Tarayıcı bilgisayarda çalışır: düğmeye basınca tarayıcı "ARCHVIESS'i aç?" diye sorar, onaylayın (dosya açıcı kurulu olmalı). Pazar 13:00'te kendiliğinden de çalışır.</p>
+      <p class="m" style="margin-bottom:8px">Bu bilgisayarda takılı diskleri ve açık Drive'ları tarar, siteyi günceller ve oyun kütüphanesini yeniler. Tarayıcı bilgisayarda çalışır: düğmeye basınca tarayıcı "ARCHVIESS'i aç?" diye sorar, onaylayın (dosya açıcı kurulu olmalı). Her pazartesi 12:00'de kendiliğinden de çalışır (yedek 15:00'te alınır).</p>
       <div class="satir"><a class="btn tara" href="archviess://guncelle/" style="text-decoration:none">Taramayı başlat</a><button class="btn g yenile">Durumu yenile</button></div>
       <div style="margin-top:10px">${depolar.map(x => `<div class="fl"><span><svg width="13" height="13"><use href="#${x.tip}"/></svg> ${esc(x.ad)}</span><span class="m">Son tarama: ${tarih(x.son_tarama)}</span></div>`).join('')}</div></div>
     <div class="pn"><h3>Klasör bağla</h3>
