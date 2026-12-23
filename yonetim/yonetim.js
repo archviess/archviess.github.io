@@ -592,7 +592,8 @@ async function istekler() {
       const r = (await tmdbAra(a)).filter(x => x.tip == 'movie' || x.tip == 'tv').slice(0, 8);
       sonuc.innerHTML = r.map((x, i) => `<div class="ist-r"><div class="ist-po">${x.poster ? `<img src="${resim(x.poster, 'w154')}" alt="">` : ''}</div>
         <div class="ist-bilgi"><b>${esc(x.ad)}</b><div class="m">${x.yil || ''} · ${x.tip == 'tv' ? 'Dizi' : 'Film'}</div>
-        <div class="satir">${x.tip == 'tv' ? '<input class="giris sz" type="number" min="1" placeholder="Sezon (ops.)" style="width:120px">' : ''}<button class="btn" data-ek="${i}">İstek ekle</button></div></div></div>`).join('') || '<p class="m">Sonuç yok.</p>';
+        <div class="satir">${x.tip == 'tv' ? '<input class="giris sz" type="number" min="1" placeholder="Sezon (ops.)" style="width:120px">' : ''}</div>
+        <input class="giris nt" maxlength="500" placeholder="Not (isteğe bağlı, Archviess adıyla görünür)" style="width:100%"><button class="btn" data-ek="${i}">İstek ekle</button></div></div>`).join('') || '<p class="m">Sonuç yok.</p>';
       sonuc._r = r;
     } catch (er) { sonuc.innerHTML = `<p class="uyari">${esc(er.message)}</p>`; }
   };
@@ -600,8 +601,9 @@ async function istekler() {
   $('.ia', m).addEventListener('keydown', e => { if (e.key == 'Enter') ara(); });
   sonuc.onclick = async e => {
     const b = e.target.closest('[data-ek]'); if (!b) return;
-    const x = sonuc._r[+b.dataset.ek], sz = +($('.sz', b.parentElement)?.value || 0) || null;
-    hataVarsa(await sb.from('istekler').insert({ kaynak: 'archviess', tmdb_id: x.id, tmdb_tip: x.tip, sezon_no: sz, baslik: x.ad, yil: x.yil ? +x.yil : null, poster_yolu: x.poster || null, durum: sz ? 'sezon-bekleniyor' : 'bekliyor' }), 'Eklenemedi (zaten var olabilir)');
+    const x = sonuc._r[+b.dataset.ek], kap = b.parentElement, sz = +($('.sz', kap)?.value || 0) || null, not = $('.nt', kap).value.trim();
+    const yeni = hataVarsa(await sb.from('istekler').insert({ kaynak: 'archviess', tmdb_id: x.id, tmdb_tip: x.tip, sezon_no: sz, baslik: x.ad, yil: x.yil ? +x.yil : null, poster_yolu: x.poster || null, durum: sz ? 'sezon-bekleniyor' : 'bekliyor' }).select('id').single(), 'Eklenemedi (zaten var olabilir)');
+    if (not) hataVarsa(await sb.from('istek_notlari').insert({ istek_id: yeni.id, yazar: 'admin', metin: not.slice(0, 500) }), 'İstek eklendi ama not eklenemedi');
     bildir('İstek eklendi.'); istekler();
   };
 }
