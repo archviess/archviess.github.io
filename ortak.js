@@ -18,7 +18,10 @@ export const sade = s => s.replace(/İ/g, 'i').replace(/I/g, 'ı').toLocaleLower
   .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[%_,()]/g, ' ').trim();
 // "arama" sütunu olmayan alanlar için aynı duyarsızlığı sağlayan düzenli ifade (PostgREST imatch): "inziva" → "[iıİI]nz[iıİI]v[aâ…]"
 const _HARF = { a: 'aàáâãäåā', c: 'cçćč', e: 'eèéêëēě', g: 'gğ', i: 'iıİIìíîïī', n: 'nñń', o: 'oöòóôõøō', s: 'sşšś', u: 'uüùúûū', y: 'yýÿ', z: 'zžźż' };
-export const aramaDeseni = s => [...sade(s).normalize('NFC')].map(h => _HARF[h] ? `[${_HARF[h]}${_HARF[h].toLocaleUpperCase('en')}]` : /[\p{L}\p{N}]/u.test(h) ? h : '.').join('');
+export const aramaDeseni = s => [...s.normalize('NFC').replace(/[\u0300-\u036f]/g, '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')].map(h => {
+  const k = _HARF[sade(h)];
+  return k ? `[${k}${k.toLocaleUpperCase('en')}]` : /[\p{L}\p{N}]/u.test(h) ? h : '.';
+}).join('');
 
 // ─── Görünüm (tema, mod) ───
 const H = document.documentElement;
