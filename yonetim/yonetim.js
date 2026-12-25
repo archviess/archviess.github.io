@@ -1,5 +1,5 @@
 // ARCHVIESS Arşiv: yönetim paneli (/yonetim). Herkese açık sayfada bağlantısı yoktur.
-import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, posterHtml, gosterimAdi } from '../ortak.js';
+import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, aramaDeseni, ustCubuk, posterHtml, gosterimAdi } from '../ortak.js';
 
 // Panel başka bir sitenin içine (iframe) gömülürse hiçbir şey gösterme (GitHub Pages X-Frame-Options gönderemiyor)
 if (window.top !== window.self) {
@@ -374,7 +374,7 @@ async function izlenenler() {
   const listele = async () => {
     let q = sb.from('izlenenler').select('id,baslik,ozgun_baslik,yil,poster_yolu,kategori_id,eser_id,kaynak,olusturma,eserler(arsivde)', { count: 'exact' });
     const s = $('.iz-q', m).value.trim();
-    if (s) q = q.or(`baslik.ilike.%${s.replace(/[,()%]/g, ' ')}%,ozgun_baslik.ilike.%${s.replace(/[,()%]/g, ' ')}%`);
+    if (s) q = q.or(['baslik', 'ozgun_baslik', 'tr_baslik'].map(k => `${k}.imatch."${aramaDeseni(s)}"`).join(','));
     const { data, count } = await q.order('olusturma', { ascending: false }).limit(300);
     $('.iz-sayac', m).textContent = `(${sayi(count)})`;
     $('.iz-tablo', m).innerHTML = `<tr><th></th><th>Ad</th><th>Yıl</th><th>Kategori</th><th>Arşivde</th><th>Kaynak</th><th></th></tr>` +
@@ -487,7 +487,7 @@ async function dosyalar() {
   const yukle = async () => {
     await kokleriYukle();
     let q = sb.from('dosyalar').select('id,eser_id,yol,boyut,sure_sn,cozunurluk,video_codec,hdr,bit_derinligi,ses,altyazi,sezon_no,bolum_no,okuma_hatasi,durum,ekstra,eserler(baslik),depolar(ad,tip,son_harf,ayarlar)', { count: 'exact' }).eq('durum', 'var');
-    if (ds.q) q = q.ilike('yol', `%${ds.q}%`);
+    if (ds.q) q = q.filter('yol', 'imatch', aramaDeseni(ds.q));
     if (ds.coz == 'hata') q = q.not('okuma_hatasi', 'is', null); else if (ds.coz) q = q.eq('cozunurluk', ds.coz);
     const { data, count, error } = await q.order('yukseklik', { ascending: false, nullsFirst: false }).order('boyut', { ascending: false }).range(ds.sayfa * 200, ds.sayfa * 200 + 199);
     if (error) { $('.dt', m).innerHTML = `<tr><td>${esc(error.message)}</td></tr>`; return; }

@@ -1,4 +1,4 @@
-import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, ustCubuk, rozetler, posterHtml, DIL, ULKE, dilAdi, ulkeAdi } from './ortak.js';
+import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, aramaDeseni, ustCubuk, rozetler, posterHtml, DIL, ULKE, dilAdi, ulkeAdi } from './ortak.js';
 
 const SAYFA = 60;
 const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil,kisa,ses_ozet,platformlar:bilgiler->platformlar';
@@ -35,7 +35,7 @@ function filtreUygula(q, tablo) {
   const f = durum.f;
   if (durum.kat) q = q.eq('kategori_id', durum.kat);
   if (durum.yerli !== null) q = q.eq('yerli', durum.yerli);
-  if (durum.q) q = tablo == 'eserler' ? q.ilike('arama', `%${sade(durum.q)}%`) : q.or(['baslik', 'ozgun_baslik', 'tr_baslik'].map(k => `${k}.ilike.%${durum.q.replace(/[,()%]/g, ' ')}%`).join(','));
+  if (durum.q) q = tablo == 'eserler' ? q.ilike('arama', `%${sade(durum.q)}%`) : q.or(['baslik', 'ozgun_baslik', 'tr_baslik'].map(k => `${k}.imatch."${aramaDeseni(durum.q)}"`).join(','));
   // izlenenler tablosunda tmdb_puan yok: orada sadece IMDb puanı
   if (f.pmin) q = tablo == 'eserler' ? q.or(`imdb_puan.gte.${f.pmin},and(imdb_puan.is.null,tmdb_puan.gte.${f.pmin})`) : q.gte('imdb_puan', f.pmin);
   if (f.pmax) q = tablo == 'eserler' ? q.or(`imdb_puan.lte.${f.pmax},and(imdb_puan.is.null,tmdb_puan.lte.${f.pmax})`) : q.lte('imdb_puan', f.pmax);
