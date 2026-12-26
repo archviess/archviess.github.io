@@ -25,7 +25,7 @@ function kaydet() { sessionStorage.setItem('liste', JSON.stringify(durum)); }
 function kart(e, { izlendi = false, gitti = false } = {}) {
   const dil = e.orijinal_dil && e.orijinal_dil != 'tr' ? dilAdi(e.orijinal_dil) : '';
   const alt = (e.platformlar?.length ? [yilYazi(e), e.platformlar.join(', ')] : [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, e.kisa ? 'Kısa film' : katAdi(e.kategori_id)]).filter(Boolean).join(' · ');
-  return `<a class="it${izlendi ? ' w' : ''}${gitti ? ' gone' : ''}" href="#/eser/${e.id}">
+  return `<a class="it${izlendi ? ' w' : ''}${gitti ? ' gone' : ''}" href="#/eser/${e.id}" title="${esc(e.baslik)}">
     <div class="po">${posterHtml(e)}${durum.sekme == 'tg' ? rozetler([], true) : rozetler(e.konumlar)}</div>
     <div class="x"><div class="t">${esc(e.baslik)}</div><div class="m">${esc(alt)}</div></div></a>`;
 }
