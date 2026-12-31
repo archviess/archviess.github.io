@@ -245,10 +245,10 @@ $('.rnd', ust).addEventListener('click', () => {
 });
 
 // ─── Detay ───
-// Telegram dosya adı yalnızca admine açık: ziyaretçi bu sütunları okur, '*' yazılırsa sorgu reddedilir (göç 029)
-const TG_ACIK = 'id,sezon_no,bolum_no,surum,v2_konu_id,silindi';
+// Telegram dosya adı yalnızca admine açık: ziyaretçi bu sütunları okur, '*' yazılırsa sorgu reddedilir (göç 030)
+const TG_ACIK = 'id,sezon_no,bolum_no,surum,baslik,v2_konu_id,silindi';
 const V2_KONU = 'https://t.me/c/3041806883/';   // Arşiv v2 konusu; yalnızca grup üyelerinde açılır
-const tgAdi = t => (ADMIN && t.dosya_adi) || [t.sezon_no != null && t.bolum_no != null ? `S${t.sezon_no} B${t.bolum_no}` : t.bolum_no != null ? `${t.bolum_no}. bölüm` : '', t.surum].filter(Boolean).join(' · ') || 'Video';
+const tgAdi = t => (ADMIN && t.dosya_adi) || t.baslik || [t.sezon_no != null && t.bolum_no != null ? `S${t.sezon_no} B${t.bolum_no}` : t.bolum_no != null ? `${t.bolum_no}. bölüm` : '', t.surum].filter(Boolean).join(' · ') || 'Video';
 function v2Baglantilari(tg) {
   const konular = [...new Set(tg.map(t => t.v2_konu_id).filter(Boolean))];
   if (!konular.length) return '';
