@@ -210,3 +210,23 @@ td .po{width:34px}
 .ist-n.ad{border-color:var(--ac)}
 .ist-p textarea.giris{resize:vertical}
 .ist-p .xc{position:absolute;top:10px;right:10px}
+
+/* Kitaplar (sesli, PDF) */
+.po .kb{position:absolute;inset:0;filter:blur(18px) brightness(.55);transform:scale(1.25)}
+.po .ko{position:absolute;inset:0;object-fit:contain}
+.po .ky{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:4cqi;padding:12cqi 9cqi 9cqi 14cqi;background:hsl(var(--ton) 34% 26%);color:#f4efe4;overflow:hidden}
+.po .ky:before{content:"";position:absolute;inset:0 auto 0 0;width:5cqi;background:hsl(var(--ton) 34% 18%)}
+.po .ky b{font-size:clamp(9px,10cqi,24px);line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:7;overflow:hidden}
+.po .ky i{flex:none;width:18cqi;height:2px;background:currentColor;opacity:.6}
+.po .ky span{font-size:clamp(8px,7.5cqi,17px);line-height:1.25;opacity:.85}
+@container (max-width:90px){.po .ky b{font-size:7px;-webkit-line-clamp:5}.po .ky i,.po .ky span{display:none}}
+.it .x .yz{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kapak.kitap{overflow:hidden;background-size:cover;filter:blur(24px) brightness(.6)}
+.kapak.kitap:not([style]){height:110px;background:none}
+.kapak.kitap:not([style]):after{content:none}
+@media (max-width:860px){.kapak.kitap:not([style]){height:84px}}
+.kyz{font-size:15px;font-weight:600;margin-top:2px}
+.ara-bag{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:inherit;cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+@media (hover:hover){.ara-bag:hover{color:var(--ac);text-decoration-color:currentColor}}
+.kayit{max-height:420px;overflow-y:auto}
+.kayit .fl>span:first-child{color:var(--tx)}.kayit .fl>span:last-child{color:var(--mu);white-space:nowrap}

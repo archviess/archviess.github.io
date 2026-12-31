@@ -1,7 +1,7 @@
 import { sb, $, $$, esc, resim, sayi, boyut, sure, sade, aramaDeseni, ustCubuk, rozetler, posterHtml, DIL, ULKE, dilAdi, ulkeAdi } from './ortak.js';
 
 const SAYFA = 60;
-const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil,kisa,ses_ozet,platformlar:bilgiler->platformlar';
+const LISTE_ALANLAR = 'id,baslik,ozgun_baslik,yil,yil_bitis,poster_yolu,imdb_puan,tmdb_puan,konumlar,arsivde,telegramda,yerli,kategori_id,turler,yapi,orijinal_dil,kisa,ses_ozet,platformlar:bilgiler->platformlar,kitap:bilgiler->kitap';
 const TURLER = ['Aksiyon', 'Macera', 'Animasyon', 'Komedi', 'Suç', 'Belgesel', 'Dram', 'Aile', 'Fantastik', 'Tarih', 'Korku', 'Gizem', 'Romantik', 'Bilim-Kurgu', 'Gerilim', 'Savaş'];
 const OYUN_TURLERI = ['Aksiyon', 'Macera', 'Rol Yapma', 'Strateji', 'Simülasyon', 'Nişancı', 'Yarış', 'Spor', 'Bulmaca', 'Platform', 'Dövüş', 'Taktik', 'Sıra Tabanlı Strateji', 'Gerçek Zamanlı Strateji', 'Kes-Biç', 'Bağımsız'];
 const KUTUPHANELER = ['GOG', 'Steam', 'Epic', 'Xbox', 'Amazon Prime', 'Amazon Luna'];
@@ -18,16 +18,19 @@ document.body.append(ana);
 
 // ─── Yardımcılar ───
 const katAdi = id => KAT.find(k => k.id == id)?.ad || '';
+const METIN = { kisaltilmis: 'Kısaltılmış', ozet: 'Özet' };   // tam metin ayrıca yazılmaz
+const KITAP_KAT = ['sesli-kitap', 'pdf-kitap'];
 const puanYazi = e => e.imdb_puan ? `★ ${e.imdb_puan}` : e.tmdb_puan ? `★ ${e.tmdb_puan}` : '';
 const yilYazi = e => e.yil ? (e.yil_bitis && e.yil_bitis != e.yil ? `${e.yil}–${e.yil_bitis}` : e.yapi == 'dizi' && !e.yil_bitis ? `${e.yil}–` : e.yil) : '';
 function kaydet() { sessionStorage.setItem('liste', JSON.stringify(durum)); }
 
 function kart(e, { izlendi = false, gitti = false } = {}) {
   const dil = e.orijinal_dil && e.orijinal_dil != 'tr' ? dilAdi(e.orijinal_dil) : '';
-  const alt = (e.platformlar?.length ? [yilYazi(e), e.platformlar.join(', ')] : [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, e.kisa ? 'Kısa film' : katAdi(e.kategori_id)]).filter(Boolean).join(' · ');
-  return `<a class="it${izlendi ? ' w' : ''}${gitti ? ' gone' : ''}" href="#/eser/${e.id}" title="${esc(e.baslik)}">
+  const k = e.kitap;
+  const alt = (k ? [katAdi(e.kategori_id), k.sure_sn ? sure(k.sure_sn) : '', METIN[k.metin]] : e.platformlar?.length ? [yilYazi(e), e.platformlar.join(', ')] : [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, e.kisa ? 'Kısa film' : katAdi(e.kategori_id)]).filter(Boolean).join(' · ');
+  return `<a class="it${izlendi ? ' w' : ''}${gitti ? ' gone' : ''}" href="#/eser/${e.id}" title="${esc(e.baslik)}${k?.yazar ? ' · ' + esc(k.yazar) : ''}">
     <div class="po">${posterHtml(e)}${durum.sekme == 'tg' ? rozetler([], true) : rozetler(e.konumlar)}</div>
-    <div class="x"><div class="t">${esc(e.baslik)}</div><div class="m">${esc(alt)}</div></div></a>`;
+    <div class="x"><div class="t">${esc(e.baslik)}</div>${k?.yazar ? `<div class="yz">${esc(k.yazar)}</div>` : ''}<div class="m">${esc(alt)}</div></div></a>`;
 }
 
 // ─── Sorgu ───
@@ -35,7 +38,7 @@ function filtreUygula(q, tablo) {
   const f = durum.f;
   if (durum.kat) q = q.eq('kategori_id', durum.kat);
   if (durum.yerli !== null) q = q.eq('yerli', durum.yerli);
-  if (durum.q) q = tablo == 'eserler' ? q.ilike('arama', `%${sade(durum.q)}%`) : q.or(['baslik', 'ozgun_baslik', 'tr_baslik'].map(k => `${k}.imatch."${aramaDeseni(durum.q)}"`).join(','));
+  if (durum.q) q = tablo == 'eserler' ? q.or([`arama.ilike."%${sade(durum.q).replace(/["\\]/g, ' ')}%"`, ...['yazar', 'seslendiren', 'isbn'].map(k => `bilgiler->kitap->>${k}.imatch."${aramaDeseni(durum.q)}"`)].join(',')) : q.or(['baslik', 'ozgun_baslik', 'tr_baslik'].map(k => `${k}.imatch."${aramaDeseni(durum.q)}"`).join(','));
   // izlenenler tablosunda tmdb_puan yok: orada sadece IMDb puanı
   if (f.pmin) q = tablo == 'eserler' ? q.or(`imdb_puan.gte.${f.pmin},and(imdb_puan.is.null,tmdb_puan.gte.${f.pmin})`) : q.gte('imdb_puan', f.pmin);
   if (f.pmax) q = tablo == 'eserler' ? q.or(`imdb_puan.lte.${f.pmax},and(imdb_puan.is.null,tmdb_puan.lte.${f.pmax})`) : q.lte('imdb_puan', f.pmax);
@@ -175,19 +178,19 @@ function panelAc(html) {
 const ch = (grup, deger, yazi, on) => `<button class="chip${on ? ' on' : ''}" data-g="${grup}" data-d="${deger}">${yazi}</button>`;
 function filtrePaneli() {
   const f = durum.f;
-  const oyun = KAT.find(k => k.id == durum.kat)?.slug == 'pc-oyun';
+  const slug = KAT.find(k => k.id == durum.kat)?.slug, oyun = slug == 'pc-oyun', kitap = KITAP_KAT.includes(slug);
   const p = panelAc(`<button class="xc">✕</button><h3>Filtre</h3>
-    ${oyun ? '' : `<div class="fr"><span>IMDb puanı</span><div class="chips">${ch('p', '-6', '6 ve altı', f.pmax == 6)}${[6, 7, 8].map(n => ch('p', n, n + '+', f.pmin == n)).join('')}</div></div>`}
+    ${oyun || kitap ? '' : `<div class="fr"><span>IMDb puanı</span><div class="chips">${ch('p', '-6', '6 ve altı', f.pmax == 6)}${[6, 7, 8].map(n => ch('p', n, n + '+', f.pmin == n)).join('')}</div></div>`}
     <div class="fr"><span>Yıl</span><div class="chips">${ch('y', '-1990', '1990 ve öncesi', f.ymax == 1990)}${[1990, 2000, 2010, 2020].map(n => ch('y', n, n + '+', f.ymin == n)).join('')}</div></div>
     ${oyun ? `<div class="fr"><span>Kütüphane</span><div class="chips">${KUTUPHANELER.map(t => ch('b', t, t, f.kutuphane == t)).join('')}</div></div>`
-      : `<div class="fr"><span>Orijinal dil</span><div class="chips dil-sec"><span class="m">Yükleniyor…</span></div></div>`}
-    <div class="fr"><span>Tür</span><div class="chips">${(oyun ? OYUN_TURLERI : TURLER).map(t => ch('t', t, t, f.tur == t)).join('')}</div></div>
+      : kitap ? '' : `<div class="fr"><span>Orijinal dil</span><div class="chips dil-sec"><span class="m">Yükleniyor…</span></div></div>`}
+    ${kitap ? '' : `<div class="fr"><span>Tür</span><div class="chips">${(oyun ? OYUN_TURLERI : TURLER).map(t => ch('t', t, t, f.tur == t)).join('')}</div></div>`}
     ${durum.sekme == 'izl' ? `<div class="fr"><span>Durum</span><div class="chips">${ch('a', 'arsiv', 'Arşivde', f.izdurum == 'arsiv')}${ch('a', 'silinen', 'İzleyip sildiklerim', f.izdurum == 'silinen')}</div></div>` : ''}
     ${durum.sekme == 'arsiv' ? `<div class="fr"><span>Konum</span><div class="chips">${ch('k', 'drive', 'Drive', f.konum == 'drive')}${ch('k', 'harddisk', 'Harddisk', f.konum == 'harddisk')}${ch('k', 'kutuphane', 'Oyun kütüphanesi', f.konum == 'kutuphane')}</div></div>
     ${oyun ? '' : `<div class="fr"><span>Ses / altyazı</span><div class="chips">${ch('s', 'tr', 'Türkçe ses', f.ses == 'tr')}${ch('s', 'tr_altyazi', 'Türkçe altyazı', f.ses == 'tr_altyazi')}</div></div>
     <div class="fr"><span>Süre</span><div class="chips">${ch('z', '1', 'Kısa film', f.kisa)}</div></div>`}` : ''}
     <button class="btn uygula">Uygula</button> <button class="btn g temizle">Temizle</button>`);
-  if (!oyun) sb.rpc('diller', { sekme: durum.sekme }).then(({ data }) => {
+  if (!oyun && !kitap) sb.rpc('diller', { sekme: durum.sekme }).then(({ data }) => {
     const l = data || [];
     if (f.dil && !l.some(x => x.dil == f.dil)) l.unshift({ dil: f.dil, adet: 0 });
     $('.dil-sec', p).innerHTML = l.map(x => ch('d', x.dil, `${esc(dilAdi(x.dil))} <small>${sayi(x.adet)}</small>`, f.dil == x.dil)).join('') || '<span class="m">Dil bilgisi yok</span>';
@@ -246,7 +249,7 @@ $('.rnd', ust).addEventListener('click', () => {
 
 // ─── Detay ───
 // Telegram dosya adı yalnızca admine açık: ziyaretçi bu sütunları okur, '*' yazılırsa sorgu reddedilir (göç 030)
-const TG_ACIK = 'id,sezon_no,bolum_no,surum,baslik,v2_konu_id,v2_mesaj_id,silindi';
+const TG_ACIK = 'id,sezon_no,bolum_no,surum,baslik,v2_konu_id,v2_mesaj_id,silindi,boyut,sure_sn';
 const V2_KONU = 'https://t.me/c/3041806883/';   // Arşiv v2 konusu; yalnızca grup üyelerinde açılır
 const tgAdi = t => (ADMIN && t.dosya_adi) || t.baslik || [t.sezon_no != null && t.bolum_no != null ? `S${t.sezon_no} B${t.bolum_no}` : t.bolum_no != null ? `${t.bolum_no}. bölüm` : '', t.surum].filter(Boolean).join(' · ') || 'Video';
 function v2Baglantilari(tg) {
@@ -267,6 +270,7 @@ async function detay(id) {
   if (error || !e) { ana.innerHTML = '<main><p class="bos">İçerik bulunamadı.</p><a class="geri" href="#/">← Listeye dön</a></main>'; return; }
   document.title = `${e.baslik} · ARCHVIESS Arşiv`;
   const b = e.bilgiler || {};
+  if (b.kitap) { ana.innerHTML = kitapDetay(e, b.kitap); return; }
   let dosyalar = [];
   if (ADMIN) { const r = await sb.from('dosyalar').select('*,depolar(ad,tip,son_harf,ayarlar)').eq('eser_id', id).order('sezon_no').order('bolum_no'); dosyalar = r.data || []; }
   const izlendi = e.izlenenler?.length > 0;
@@ -311,6 +315,38 @@ async function detay(id) {
          .filter(r => r[1]).map(r => `<div class="fl"><span>${r[0]}</span><span>${esc(r[1])}</span></div>`).join('')}</div>
       ${ADMIN ? adminKutusu(e, dosyalar, filmDosyasi, teknik) : ''}
     </div></div>`;
+}
+// ─── Kitap detayı (sesli ve PDF) ───
+// bilgiler.kitap: { yazar, seslendiren[], cevirmen, seri, cilt, yayinevi, yil, dil, isbn, isbn_tur: 'sesli'|'basili', metin: 'tam'|'kisaltilmis'|'ozet', sure_sn, bicim, sayfa }
+function kitapDetay(e, k) {
+  const sesli = KAT.find(x => x.id == e.kategori_id)?.slug != 'pdf-kitap';
+  const tg = (e.telegram_ogeleri || []).filter(t => !t.silindi);
+  // Hepsi numaralı ve numaralar tekse kitabın bölümleridir; değilse aynı kitabın ayrı kayıtlarıdır, süreleri toplanmaz
+  const parcali = tg.length > 1 && tg.every(t => t.bolum_no != null) && new Set(tg.map(t => t.bolum_no)).size == tg.length;
+  tg.sort((a, b) => (parcali ? 0 : (a.surum || '').localeCompare(b.surum || '', 'tr')) || (a.bolum_no || 0) - (b.bolum_no || 0));
+  const toplam = alan => parcali || tg.length == 1 ? tg.reduce((t, x) => t + (x[alan] || 0), 0) : 0;
+  const seslendiren = (k.seslendiren || []).join(', ');
+  const adi = t => (ADMIN && t.dosya_adi) || [t.bolum_no != null ? `${t.bolum_no}. ${sesli ? 'bölüm' : 'cilt'}` : '', t.surum].filter(Boolean).join(' · ') || (sesli ? 'Tek parça kayıt' : 'Dosya');
+  const ara = ad => `<button class="ara-bag" data-ara="${esc(ad)}" title="${esc(ad)} için ara">${esc(ad)}</button>`;
+  const basili = sesli && k.isbn_tur == 'basili' ? ' (basılı)' : '';   // yayınevi ve yıl kaydın değil, kitabın basılı baskısının
+  const kunye = [['Yazar', k.yazar && k.yazar.split(', ').map(ara).join(', ')], ['Seslendiren', (k.seslendiren || []).map(ara).join(', ')], ['Çevirmen', esc(k.cevirmen)],
+    ['Seri', k.seri && ara(k.seri) + (k.cilt ? ` · ${esc(k.cilt)}. kitap` : '')], [`Yayınevi${basili}`, esc(k.yayinevi)], [`Yayın yılı${basili}`, esc(k.yil)], ['Dil', esc(dilAdi(k.dil))],
+    ['ISBN', k.isbn && `<button class="ara-bag cp-isbn" data-cp="${esc(k.isbn)}" title="Kopyala">${esc(k.isbn)}</button>${k.isbn_tur ? `<br><span class="m">${k.isbn_tur == 'sesli' ? 'sesli baskı' : 'basılı baskı'}</span>` : ''}`],
+    ['Metin', { tam: 'Tam metin', kisaltilmis: 'Kısaltılmış', ozet: 'Özet' }[k.metin]], ['Sayfa', k.sayfa && sayi(k.sayfa)],
+    [parcali ? 'Bölüm' : 'Kayıt', tg.length > 1 ? sayi(tg.length) : ''], ['Süre', toplam('sure_sn') ? sure(toplam('sure_sn')) : ''], ['Boyut', toplam('boyut') ? boyut(toplam('boyut')) : ''], ['Biçim', esc(k.bicim)]].filter(r => r[1]);
+  const p = resim(e.poster_yolu);
+  return `<div class="kapak kitap"${p ? ` style="background-image:url('${esc(p)}')"` : ''}></div>
+    <div class="dd"><div>
+      <div class="dh"><div class="po">${posterHtml(e)}${rozetler([], e.telegramda)}</div>
+        <div><a class="geri" href="#/">← Geri</a><h2>${esc(e.baslik)}</h2>
+          ${k.yazar ? `<div class="kyz">${k.yazar.split(', ').map(ara).join(', ')}</div>` : ''}
+          ${seslendiren ? `<div class="m">Seslendiren: ${esc(seslendiren)}</div>` : ''}
+          <div><span class="tag">${esc(katAdi(e.kategori_id))}</span>${METIN[k.metin] ? `<span class="tag">${METIN[k.metin]}</span>` : ''}${toplam('sure_sn') ? `<span class="tag">${sure(toplam('sure_sn'))}</span>` : ''}</div></div></div>
+      ${e.ozet ? `<div class="sh">Tanıtım</div><p class="ozet">${esc(e.ozet)}</p>` : ''}
+      ${tg.length ? `<div class="sh">${sesli ? 'Ses kayıtları' : 'Dosyalar'} (${tg.length})</div>${v2Baglantilari(tg)}
+      <div class="pn kayit">${tg.map(t => `<div class="fl"><span>${esc(adi(t))}</span><span>${[t.sure_sn ? sure(t.sure_sn) : '', t.boyut ? boyut(t.boyut) : ''].filter(Boolean).join(' · ')}</span></div>`).join('')}</div>` : ''}
+    </div>
+    <div><div class="pn bilgi-kutu"><h3>Künye</h3>${kunye.map(r => `<div class="fl"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div></div></div>`;
 }
 // Herkese açık ses/altyazı özeti (codec vb. teknik ayrıntı yok)
 function sesEtiketleri(e) {
@@ -359,7 +395,9 @@ function adminKutusu(e, dosyalar, asil, teknik) {
     <div class="m" style="margin-top:6px">Yol: tıkla, panoya kopyalanır. Dosya Gezgini düğmesi sadece diski ya da Drive'ı takılı olan kendi bilgisayarında çalışır.</div></div>`;
 }
 document.addEventListener('click', e => {
-  const c = e.target.closest('.cp'); if (!c) return;
+  const a = e.target.closest('[data-ara]');
+  if (a) { Object.assign(durum, { sekme: 'tg', kat: null, q: a.dataset.ara, yerli: null, f: {} }); araKutusu.value = durum.q; kaydet(); location.hash = '#/'; return; }
+  const c = e.target.closest('.cp,.cp-isbn'); if (!c) return;
   navigator.clipboard?.writeText(c.dataset.cp); const o = c.textContent; c.classList.add('done'); c.textContent = '✓ Kopyalandı';
   setTimeout(() => { c.classList.remove('done'); c.textContent = o; }, 1400);
 });

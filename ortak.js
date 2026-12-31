@@ -10,7 +10,7 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const resim = (yol, boyut = 'w342') => !yol ? '' : yol.startsWith('http') ? yol : `https://image.tmdb.org/t/p/${boyut}${yol}`;
 export const sayi = n => (n ?? 0).toLocaleString('tr-TR');
 export const boyut = b => { if (!b) return '–'; const g = b / 1024 ** 3; return g >= 1024 ? (g / 1024).toFixed(2) + ' TB' : g >= 1 ? g.toFixed(1) + ' GB' : (b / 1024 ** 2).toFixed(0) + ' MB'; };
-export const sure = sn => { if (!sn) return '–'; const s = Math.floor(sn / 3600), d = Math.round(sn % 3600 / 60); return s ? `${s} sa ${d} dk` : `${d} dk`; };
+export const sure = sn => { if (!sn) return '–'; const dk = Math.round(sn / 60), s = Math.floor(dk / 60), d = dk % 60; return s ? `${s} sa ${d} dk` : `${d} dk`; };
 
 // Aramada Türkçe harfleri sadeleştir (veritabanındaki "arama" sütunuyla aynı kural)
 export const sade = s => s.replace(/İ/g, 'i').replace(/I/g, 'ı').toLocaleLowerCase('tr')
@@ -75,7 +75,7 @@ export function ustCubuk({ arama = true, rastgele = true, admin = false } = {}) 
     ${admin ? '<span class="chip on" style="cursor:default">Admin</span>' : ''}
     <span class="bosluk"></span>
     ${arama ? `<button class="btn g ib srb" title="Ara" aria-label="Ara">🔍</button>
-      <input class="ara" type="search" placeholder="Ara: ad, özgün ad…" aria-label="Ara" enterkeyhint="search">
+      <input class="ara" type="search" placeholder="Ara: ad, yazar…" aria-label="Ara" enterkeyhint="search">
       <button class="btn g ib ara-kapat" title="Kapat" aria-label="Aramayı kapat">✕</button>` : ''}
     ${rastgele ? `<button class="btn rnd" title="Rastgele öner">🍿<span class="rnd-yazi"> Rastgele</span></button>` : ''}
     ${admin ? '' : `<button class="btn g ib tgb" title="Telegram" aria-label="Telegram grupları">${TG_SIMGE}</button>
@@ -118,7 +118,16 @@ export function rozetler(konumlar = [], telegram = false) {
   return `<span class="rz">${r.map(k => `<span title="${{ drive: 'Drive', harddisk: 'Harddisk', telegram: 'Telegram', kutuphane: 'Oyun kütüphanesi' }[k] || k}"><svg><use href="#${k}"/></svg></span>`).join('')}</span>`;
 }
 
+// Kitap bilgisi: listede ayrı sütun olarak, detayda bilgiler içinde gelir
+export const kitapBilgi = e => e.kitap || e.bilgiler?.kitap || null;
+// Kitap kapağı: çoğu kare, bir kısmı dikey. Kırpılmasın diye bulanık kopyasının üstünde bütün gösterilir; kapak yoksa ad ve yazar yazılır.
+function kitapKapagi(e, k, p) {
+  if (p) return `<img class="kb" src="${p}" alt="" loading="lazy" decoding="async"><img class="ko" src="${p}" alt="" loading="lazy" decoding="async">`;
+  const ton = [...(k.yazar || e.baslik)].reduce((t, h) => (t * 31 + h.codePointAt(0)) % 360, 7);   // aynı yazarın kapakları aynı renkte
+  return `<span class="ky" style="--ton:${ton}"><b>${esc(e.baslik)}</b><i></i><span>${esc(k.yazar || '')}</span></span>`;
+}
 export function posterHtml(e, boyutu = 'w342') {
-  const p = resim(e.poster_yolu, boyutu);
+  const p = resim(e.poster_yolu, boyutu), k = kitapBilgi(e);
+  if (k) return kitapKapagi(e, k, p);
   return p ? `<img src="${p}" alt="" loading="lazy" decoding="async">` : `<span class="yok"><svg viewBox="0 0 560 97" aria-hidden="true"><use href="#logo"/></svg><span>${esc(e.baslik)}</span></span>`;
 }
