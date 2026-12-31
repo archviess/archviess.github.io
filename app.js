@@ -246,13 +246,19 @@ $('.rnd', ust).addEventListener('click', () => {
 
 // ─── Detay ───
 // Telegram dosya adı yalnızca admine açık: ziyaretçi bu sütunları okur, '*' yazılırsa sorgu reddedilir (göç 030)
-const TG_ACIK = 'id,sezon_no,bolum_no,surum,baslik,v2_konu_id,silindi';
+const TG_ACIK = 'id,sezon_no,bolum_no,surum,baslik,v2_konu_id,v2_mesaj_id,silindi';
 const V2_KONU = 'https://t.me/c/3041806883/';   // Arşiv v2 konusu; yalnızca grup üyelerinde açılır
 const tgAdi = t => (ADMIN && t.dosya_adi) || t.baslik || [t.sezon_no != null && t.bolum_no != null ? `S${t.sezon_no} B${t.bolum_no}` : t.bolum_no != null ? `${t.bolum_no}. bölüm` : '', t.surum].filter(Boolean).join(' · ') || 'Video';
 function v2Baglantilari(tg) {
-  const konular = [...new Set(tg.map(t => t.v2_konu_id).filter(Boolean))];
-  if (!konular.length) return '';
-  return `<div class="baglar">${konular.map((k, i) => `<a href="${V2_KONU}${Number(k)}" target="_blank" rel="noopener">Arşiv v2'de aç${konular.length > 1 ? ` (${i + 1})` : ''} ↗</a>`).join('')}</div><div class="m">Bağlantı yalnızca Arşiv v2 grubunun üyelerinde açılır.</div>`;
+  // v2_mesaj_id varsa (maçlar) bağlantı doğrudan videoya, yoksa konuya gider
+  const adresler = new Map();
+  for (const t of tg) if (t.v2_konu_id) {
+    const url = V2_KONU + Number(t.v2_konu_id) + (t.v2_mesaj_id ? '/' + Number(t.v2_mesaj_id) : '');
+    if (!adresler.has(url)) adresler.set(url, t);
+  }
+  if (!adresler.size) return '';
+  const ek = (t, i) => adresler.size < 2 ? '' : t.v2_mesaj_id ? `: ${esc(t.surum || 'Video ' + (i + 1))}` : ` (${i + 1})`;
+  return `<div class="baglar">${[...adresler].map(([url, t], i) => `<a href="${url}" target="_blank" rel="noopener">Arşiv v2'de aç${ek(t, i)} ↗</a>`).join('')}</div><div class="m">Bağlantı yalnızca Arşiv v2 grubunun üyelerinde açılır.</div>`;
 }
 async function detay(id) {
   window.scrollTo(0, 0);
