@@ -245,10 +245,19 @@ $('.rnd', ust).addEventListener('click', () => {
 });
 
 // ─── Detay ───
+// Telegram dosya adı yalnızca admine açık: ziyaretçi bu sütunları okur, '*' yazılırsa sorgu reddedilir (göç 029)
+const TG_ACIK = 'id,sezon_no,bolum_no,surum,v2_konu_id,silindi';
+const V2_KONU = 'https://t.me/c/3041806883/';   // Arşiv v2 konusu; yalnızca grup üyelerinde açılır
+const tgAdi = t => (ADMIN && t.dosya_adi) || [t.sezon_no != null && t.bolum_no != null ? `S${t.sezon_no} B${t.bolum_no}` : t.bolum_no != null ? `${t.bolum_no}. bölüm` : '', t.surum].filter(Boolean).join(' · ') || 'Video';
+function v2Baglantilari(tg) {
+  const konular = [...new Set(tg.map(t => t.v2_konu_id).filter(Boolean))];
+  if (!konular.length) return '';
+  return `<div class="baglar">${konular.map((k, i) => `<a href="${V2_KONU}${Number(k)}" target="_blank" rel="noopener">Arşiv v2'de aç${konular.length > 1 ? ` (${i + 1})` : ''} ↗</a>`).join('')}</div><div class="m">Bağlantı yalnızca Arşiv v2 grubunun üyelerinde açılır.</div>`;
+}
 async function detay(id) {
   window.scrollTo(0, 0);
   ana.innerHTML = '<div class="yukleniyor">Yükleniyor…</div>';
-  const { data: e, error } = await sb.from('eserler').select('*,sezonlar(*,bolumler(*)),telegram_ogeleri(*),izlenenler(id)').eq('id', id).single();
+  const { data: e, error } = await sb.from('eserler').select(`*,sezonlar(*,bolumler(*)),telegram_ogeleri(${ADMIN ? '*' : TG_ACIK}),izlenenler(id)`).eq('id', id).single();
   if (error || !e) { ana.innerHTML = '<main><p class="bos">İçerik bulunamadı.</p><a class="geri" href="#/">← Listeye dön</a></main>'; return; }
   document.title = `${e.baslik} · ARCHVIESS Arşiv`;
   const b = e.bilgiler || {};
@@ -284,7 +293,7 @@ async function detay(id) {
       ${e.ozet ? `<div class="sh">Özet</div><p class="ozet">${esc(e.ozet)}${e.ozet_dil == 'en' ? ' <span class="m">(Türkçe özet yok)</span>' : ''}</p>` : ''}
       ${e.oduller ? `<div class="sh">Ödüller ve adaylıklar</div><p class="ozet">${esc(e.oduller)}</p>` : ''}
       ${sezonHtml ? `<div class="sh">Sezonlar</div>${sezonHtml}` : ''}
-      ${tg.length ? `<div class="sh">Telegram videoları (${tg.length})</div><div class="pn">${tg.slice(0, 30).map(t => `<div class="fl"><span class="fn">${esc(t.dosya_adi)}</span></div>`).join('')}${tg.length > 30 ? `<div class="m" style="margin-top:6px">… ve ${tg.length - 30} video daha</div>` : ''}</div>` : ''}
+      ${tg.length ? `<div class="sh">Telegram videoları (${tg.length})</div>${v2Baglantilari(tg)}<div class="pn">${tg.slice(0, 30).map(t => `<div class="fl"><span class="fn">${esc(tgAdi(t))}</span></div>`).join('')}${tg.length > 30 ? `<div class="m" style="margin-top:6px">… ve ${tg.length - 30} video daha</div>` : ''}</div>` : ''}
       ${kisiSerit('Oyuncular', e.oyuncular)}
       ${kisiSerit('Kamera arkası', e.ekip)}
     </div>
