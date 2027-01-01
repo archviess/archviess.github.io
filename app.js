@@ -270,7 +270,11 @@ async function detay(id) {
   if (error || !e) { ana.innerHTML = '<main><p class="bos">İçerik bulunamadı.</p><a class="geri" href="#/">← Listeye dön</a></main>'; return; }
   document.title = `${e.baslik} · ARCHVIESS Arşiv`;
   const b = e.bilgiler || {};
-  if (b.kitap) { ana.innerHTML = kitapDetay(e, b.kitap); return; }
+  if (b.kitap) {
+    // GİZLİ grubun mesaj numaraları yalnız yönetici okuyabilen telegram_kayitlari'nda; ziyaretçiye hiç istenmez
+    const kayitlar = ADMIN ? (await sb.from('telegram_kayitlari').select('oge_id,konu_id,mesaj_id,depolar(kimlik)').in('oge_id', e.telegram_ogeleri.map(t => t.id)).order('mesaj_id')).data || [] : [];
+    ana.innerHTML = kitapDetay(e, b.kitap, kayitlar); return;
+  }
   let dosyalar = [];
   if (ADMIN) { const r = await sb.from('dosyalar').select('*,depolar(ad,tip,son_harf,ayarlar)').eq('eser_id', id).order('sezon_no').order('bolum_no'); dosyalar = r.data || []; }
   const izlendi = e.izlenenler?.length > 0;
@@ -318,7 +322,7 @@ async function detay(id) {
 }
 // ─── Kitap detayı (sesli ve PDF) ───
 // bilgiler.kitap: { yazar, seslendiren[], cevirmen, seri, cilt, yayinevi, yil, dil, isbn, isbn_tur: 'sesli'|'basili', metin: 'tam'|'kisaltilmis'|'ozet', sure_sn, bicim, sayfa }
-function kitapDetay(e, k) {
+function kitapDetay(e, k, kayitlar = []) {
   const sesli = KAT.find(x => x.id == e.kategori_id)?.slug != 'pdf-kitap';
   const tg = (e.telegram_ogeleri || []).filter(t => !t.silindi);
   // Hepsi numaralı ve numaralar tekse kitabın bölümleridir; değilse aynı kitabın ayrı kayıtlarıdır, süreleri toplanmaz
@@ -327,6 +331,7 @@ function kitapDetay(e, k) {
   const toplam = alan => parcali || tg.length == 1 ? tg.reduce((t, x) => t + (x[alan] || 0), 0) : 0;
   const seslendiren = (k.seslendiren || []).join(', ');
   const adi = t => (ADMIN && t.dosya_adi) || [t.bolum_no != null ? `${t.bolum_no}. ${sesli ? 'bölüm' : 'cilt'}` : '', t.surum].filter(Boolean).join(' · ') || (sesli ? 'Tek parça kayıt' : 'Dosya');
+  const gizli = t => kayitlar.filter(r => r.oge_id == t.id && r.depolar?.kimlik && !V2_KONU.includes(r.depolar.kimlik.slice(4))).map(r => ` · <a href="https://t.me/c/${r.depolar.kimlik.slice(4)}/${Number(r.konu_id)}/${Number(r.mesaj_id)}" target="_blank" rel="noopener">GİZLİ ↗</a>`).join('');
   const ara = ad => `<button class="ara-bag" data-ara="${esc(ad)}" title="${esc(ad)} için ara">${esc(ad)}</button>`;
   const basili = sesli && k.isbn_tur == 'basili' ? ' (basılı)' : '';   // yayınevi ve yıl kaydın değil, kitabın basılı baskısının
   const kunye = [['Yazar', k.yazar && k.yazar.split(', ').map(ara).join(', ')], ['Seslendiren', (k.seslendiren || []).map(ara).join(', ')], ['Çevirmen', esc(k.cevirmen)],
@@ -344,7 +349,7 @@ function kitapDetay(e, k) {
           <div><span class="tag">${esc(katAdi(e.kategori_id))}</span>${METIN[k.metin] ? `<span class="tag">${METIN[k.metin]}</span>` : ''}${toplam('sure_sn') ? `<span class="tag">${sure(toplam('sure_sn'))}</span>` : ''}</div></div></div>
       ${e.ozet ? `<div class="sh">Tanıtım</div><p class="ozet">${esc(e.ozet)}</p>` : ''}
       ${tg.length ? `<div class="sh">${sesli ? 'Ses kayıtları' : 'Dosyalar'} (${tg.length})</div>${v2Baglantilari(tg)}
-      <div class="pn kayit">${tg.map(t => `<div class="fl"><span>${esc(adi(t))}</span><span>${[t.sure_sn ? sure(t.sure_sn) : '', t.boyut ? boyut(t.boyut) : ''].filter(Boolean).join(' · ')}</span></div>`).join('')}</div>` : ''}
+      <div class="pn kayit">${tg.map(t => `<div class="fl"><span>${esc(adi(t))}</span><span>${[t.sure_sn ? sure(t.sure_sn) : '', t.boyut ? boyut(t.boyut) : ''].filter(Boolean).join(' · ')}${gizli(t)}</span></div>`).join('')}</div>` : ''}
     </div>
     <div><div class="pn bilgi-kutu"><h3>Künye</h3>${kunye.map(r => `<div class="fl"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div></div></div>`;
 }
