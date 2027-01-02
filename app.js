@@ -20,6 +20,8 @@ document.body.append(ana);
 const katAdi = id => KAT.find(k => k.id == id)?.ad || '';
 const METIN = { kisaltilmis: 'Kısaltılmış', ozet: 'Özet' };   // tam metin ayrıca yazılmaz
 const KITAP_KAT = ['sesli-kitap', 'pdf-kitap'];
+const GENEL_DISI = ['sesli-kitap', 'pdf-kitap', 'cizgi-roman'];   // Telegram genel listesinde durmaz: kendi düğmesiyle ya da aramayla çıkar
+const genelDisi = q => q.not('kategori_id', 'in', `(${KAT.filter(k => GENEL_DISI.includes(k.slug)).map(k => k.id).join(',')})`);
 const puanYazi = e => e.imdb_puan ? `★ ${e.imdb_puan}` : e.tmdb_puan ? `★ ${e.tmdb_puan}` : '';
 const yilYazi = e => e.yil ? (e.yil_bitis && e.yil_bitis != e.yil ? `${e.yil}–${e.yil_bitis}` : e.yapi == 'dizi' && !e.yil_bitis ? `${e.yil}–` : e.yil) : '';
 function kaydet() { sessionStorage.setItem('liste', JSON.stringify(durum)); }
@@ -79,6 +81,7 @@ async function sayfaGetir(n) {
   }
   let q = sb.from('eserler').select(LISTE_ALANLAR + ',izlenenler(id)', { count: n == 0 ? 'exact' : undefined });
   q = q.eq(durum.sekme == 'tg' ? 'telegramda' : 'arsivde', true);
+  if (durum.sekme == 'tg' && !durum.kat && !durum.q) q = genelDisi(q);
   q = sirala(filtreUygula(q, 'eserler')).range(bas, son);
   const { data, count, error } = await q;
   if (error) throw error;
@@ -107,7 +110,11 @@ function listeIskelet() {
   yenile();
 }
 async function sekmeSayilari() {
-  const say = async (t, s) => { const { count } = await (t == 'izlenenler' ? sb.from(t).select('id', { count: 'exact', head: true }) : sb.from(t).select('id', { count: 'exact', head: true }).eq(s, true)); return count; };
+  const say = async (t, s) => {
+    let q = sb.from(t).select('id', { count: 'exact', head: true });
+    if (s) q = q.eq(s, true);
+    return (await (s == 'telegramda' ? genelDisi(q) : q)).count;
+  };
   const [a, i, t] = await Promise.all([say('eserler', 'arsivde'), say('izlenenler'), say('eserler', 'telegramda')]);
   const yaz = (k, n) => { const el = $(`.sk-${k}`); if (el) el.textContent = n ? sayi(n) : ''; };
   yaz('arsiv', a); yaz('izl', i); yaz('tg', t);
