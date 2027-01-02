@@ -390,13 +390,14 @@ function cizgiDetay(e, k, ogeler, kayitlar) {
   for (const r of kayitlar) if (r.depolar?.kimlik && !V2_KONU.includes(r.depolar.kimlik.slice(4))) {
     const l = bag.get(r.oge_id) || []; l.push(r); bag.set(r.oge_id, l);
   }
+  const v2 = t => t.v2_konu_id ? `<a class="gizli-dg" href="${V2_KONU}${Number(t.v2_konu_id)}${t.v2_mesaj_id ? '/' + Number(t.v2_mesaj_id) : ''}" target="_blank" rel="noopener">Arşiv v2 ↗</a>` : '';
   const gizli = (t, yazi) => (bag.get(t.id) || []).map((r, i) => `<a class="gizli-dg" href="https://t.me/c/${r.depolar.kimlik.slice(4)}/${Number(r.konu_id)}/${Number(r.mesaj_id)}" target="_blank" rel="noopener">${i ? `Kopya ${i}` : yazi} ↗</a>`).join('');
   const bolumler = new Map();
   for (const t of ogeler) { const n = t.sezon_no || 0; if (!bolumler.has(n)) bolumler.set(n, []); bolumler.get(n).push(t); }
   const sirali = [...bolumler].sort((a, b) => a[0] - b[0]);
   const no = t => t.bolum_no ?? Infinity;
   for (const [, l] of sirali) l.sort((a, b) => (no(a) == no(b) ? 0 : no(a) - no(b)) || (a.surum || '').localeCompare(b.surum || '', 'tr', { numeric: true }));
-  const satirlar = l => `<div class="pn kayit">${l.map(t => `<div class="fl"><span>${t.bolum_no != null ? `<b>${t.bolum_no}</b>` : ''}${esc(t.surum || (t.bolum_no == null ? 'Sayı numarası yok' : ''))}${ADMIN && t.dosya_adi ? `<small>${esc(t.dosya_adi)}</small>` : ''}</span><span>${t.boyut ? boyut(t.boyut) : ''}${gizli(t, 'GİZLİ')}</span></div>`).join('')}</div>`;
+  const satirlar = l => `<div class="pn kayit">${l.map(t => `<div class="fl"><span>${t.bolum_no != null ? `<b>${t.bolum_no}</b>` : ''}${esc(t.surum || (t.bolum_no == null ? 'Sayı numarası yok' : ''))}${ADMIN && t.dosya_adi ? `<small>${esc(t.dosya_adi)}</small>` : ''}</span><span>${t.boyut ? boyut(t.boyut) : ''}${v2(t)}${gizli(t, 'GİZLİ')}</span></div>`).join('')}</div>`;
   const tek = ogeler.length == 1, top = ogeler.reduce((t, x) => t + (x.boyut || 0), 0);
   const ara = ad => `<button class="ara-bag" data-ara="${esc(ad)}" title="${esc(ad)} için ara">${esc(ad)}</button>`;
   const yazar = k.yazar && k.yazar.split(', ').map(ara).join(', ');
@@ -408,7 +409,7 @@ function cizgiDetay(e, k, ogeler, kayitlar) {
         <div><a class="geri" href="#/">← Geri</a><h2>${esc(e.baslik)}</h2>${yazar ? `<div class="kyz">${yazar}</div>` : ''}
           <div><span class="tag">${esc(katAdi(e.kategori_id))}</span>${tek ? '' : `<span class="tag">${sayi(ogeler.length)} sayı</span>`}</div></div></div>
       ${e.ozet ? `<div class="sh">Tanıtım</div><p class="ozet">${esc(e.ozet)}</p>` : ''}
-      <div class="sh">${tek ? 'Dosya' : `Sayılar (${sayi(ogeler.length)})`}</div>${tek && bag.size ? `<div class="baglar" style="margin-bottom:10px">${gizli(ogeler[0], "GİZLİ'de aç")}</div>` : ''}${v2Baglantilari(ogeler)}
+      <div class="sh">${tek ? 'Dosya' : `Sayılar (${sayi(ogeler.length)})`}</div>${tek && bag.size ? `<div class="baglar" style="margin-bottom:10px">${gizli(ogeler[0], "GİZLİ'de aç")}</div>` : ''}${tek ? v2Baglantilari(ogeler) : ogeler.some(t => t.v2_konu_id) ? '<div class="m" style="margin-bottom:8px">Arşiv v2 bağlantıları yalnızca grubun üyelerinde açılır.</div>' : ''}
       ${tek ? `<div class="pn kayit"><div class="fl"><span>${esc((ADMIN && ogeler[0].dosya_adi) || ogeler[0].surum || e.baslik)}</span><span>${ogeler[0].boyut ? boyut(ogeler[0].boyut) : ''}</span></div></div>`
         : sirali.length == 1 ? satirlar(sirali[0][1])
         : sirali.map(([n, l], i) => `<details class="sea cizgi"${i ? '' : ' open'}><summary><b>${esc(n ? k.alt_seriler?.[n - 1] || `Bölüm ${n}` : 'Ana seri')}</b><span class="m">${sayi(l.length)} sayı</span></summary>${satirlar(l)}</details>`).join('')}
