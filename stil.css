@@ -235,3 +235,8 @@ td .po{width:34px}
 .kayit .gizli-dg{margin-left:10px;vertical-align:middle}
 @media (hover:hover){.gizli-dg:hover,.baglar .gizli-dg:hover{color:#111;filter:brightness(1.08)}}
 @media (max-width:520px){.kayit .fl>span:last-child:has(.gizli-dg){display:flex;flex-direction:column;align-items:flex-end;gap:5px}}
+/* Çizgi roman: numara solda sabit sütun, alt seri bölümleri açılır */
+.kayit .fl b{display:inline-block;min-width:34px;margin-right:6px;font-variant-numeric:tabular-nums}
+.kayit .fl small{display:block;color:var(--mu);font-size:11px;overflow-wrap:anywhere}
+.sea.cizgi>.kayit{border:0;border-top:1px solid var(--line);border-radius:0 0 8px 8px;background:none}
+.sea.cizgi>summary .m{white-space:nowrap}

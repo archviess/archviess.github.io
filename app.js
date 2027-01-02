@@ -19,7 +19,7 @@ document.body.append(ana);
 // ─── Yardımcılar ───
 const katAdi = id => KAT.find(k => k.id == id)?.ad || '';
 const METIN = { kisaltilmis: 'Kısaltılmış', ozet: 'Özet' };   // tam metin ayrıca yazılmaz
-const KITAP_KAT = ['sesli-kitap', 'pdf-kitap'];
+const KITAP_KAT = ['sesli-kitap', 'pdf-kitap', 'cizgi-roman'];
 const GENEL_DISI = ['sesli-kitap', 'pdf-kitap', 'cizgi-roman'];   // Telegram genel listesinde durmaz: kendi düğmesiyle ya da aramayla çıkar
 const genelDisi = q => q.not('kategori_id', 'in', `(${KAT.filter(k => GENEL_DISI.includes(k.slug)).map(k => k.id).join(',')})`);
 const puanYazi = e => e.imdb_puan ? `★ ${e.imdb_puan}` : e.tmdb_puan ? `★ ${e.tmdb_puan}` : '';
@@ -29,7 +29,7 @@ function kaydet() { sessionStorage.setItem('liste', JSON.stringify(durum)); }
 function kart(e, { izlendi = false, gitti = false } = {}) {
   const dil = e.orijinal_dil && e.orijinal_dil != 'tr' ? dilAdi(e.orijinal_dil) : '';
   const k = e.kitap;
-  const alt = (k ? [katAdi(e.kategori_id), k.sure_sn ? sure(k.sure_sn) : '', METIN[k.metin]] : e.platformlar?.length ? [yilYazi(e), e.platformlar.join(', ')] : [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, e.kisa ? 'Kısa film' : katAdi(e.kategori_id)]).filter(Boolean).join(' · ');
+  const alt = (k ? [katAdi(e.kategori_id), k.sayi_adedi > 1 ? `${sayi(k.sayi_adedi)} sayı` : '', k.sure_sn ? sure(k.sure_sn) : '', METIN[k.metin]] : e.platformlar?.length ? [yilYazi(e), e.platformlar.join(', ')] : [yilYazi(e), puanYazi(e), e.yerli ? 'Yerli' : dil, e.kisa ? 'Kısa film' : katAdi(e.kategori_id)]).filter(Boolean).join(' · ');
   return `<a class="it${izlendi ? ' w' : ''}${gitti ? ' gone' : ''}" href="#/eser/${e.id}" title="${esc(e.baslik)}${k?.yazar ? ' · ' + esc(k.yazar) : ''}">
     <div class="po">${posterHtml(e)}${durum.sekme == 'tg' ? rozetler([], true) : rozetler(e.konumlar)}</div>
     <div class="x"><div class="t">${esc(e.baslik)}</div>${k?.yazar ? `<div class="yz">${esc(k.yazar)}</div>` : ''}<div class="m">${esc(alt)}</div></div></a>`;
@@ -277,6 +277,13 @@ async function detay(id) {
   if (error || !e) { ana.innerHTML = '<main><p class="bos">İçerik bulunamadı.</p><a class="geri" href="#/">← Listeye dön</a></main>'; return; }
   document.title = `${e.baslik} · ARCHVIESS Arşiv`;
   const b = e.bilgiler || {};
+  if (b.kitap && KAT.find(k => k.id == e.kategori_id)?.slug == 'cizgi-roman') {
+    let ogeler, kayitlar;
+    try { [ogeler, kayitlar] = await cizgiOgeleri(id); }
+    catch { ana.innerHTML = '<main><p class="bos">Sayılar yüklenemedi, sayfayı yenileyip tekrar dene.</p><a class="geri" href="#/">← Listeye dön</a></main>'; return; }
+    if (location.hash != `#/eser/${id}`) return;   // uzun seri yüklenirken başka sayfaya geçildi
+    ana.innerHTML = cizgiDetay(e, b.kitap, ogeler, kayitlar); return;
+  }
   if (b.kitap) {
     // GİZLİ grubun mesaj numaraları yalnız yönetici okuyabilen telegram_kayitlari'nda; ziyaretçiye hiç istenmez
     const kayitlar = ADMIN ? (await sb.from('telegram_kayitlari').select('oge_id,konu_id,mesaj_id,depolar(kimlik)').in('oge_id', e.telegram_ogeleri.map(t => t.id)).order('mesaj_id')).data || [] : [];
@@ -359,6 +366,52 @@ function kitapDetay(e, k, kayitlar = []) {
       ${e.ozet ? `<div class="sh">Tanıtım</div><p class="ozet">${esc(e.ozet)}</p>` : ''}
       ${tg.length ? `<div class="sh">${sesli ? 'Ses kayıtları' : 'Dosyalar'} (${tg.length})</div>${gizliUst && `<div class="baglar" style="margin-bottom:10px">${gizliUst}</div>`}${v2Baglantilari(tg)}
       <div class="pn kayit">${tg.map(t => `<div class="fl"><span>${esc(adi(t))}</span><span>${[t.sure_sn ? sure(t.sure_sn) : '', t.boyut ? boyut(t.boyut) : ''].filter(Boolean).join(' · ')}${tg.length > 1 ? gizli(t, 'GİZLİ') : ''}</span></div>`).join('')}</div>` : ''}
+    </div>
+    <div><div class="pn bilgi-kutu"><h3>Künye</h3>${kunye.map(r => `<div class="fl"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div></div></div>`;
+}
+// ─── Çizgi roman detayı ───
+// bilgiler.kitap: { yazar, yayinevi, yil, sayi_adedi, alt_seriler[] }; ögede sezon_no = alt_seriler içindeki sıra (1'den), bolum_no = sayı, surum = sayının adı
+// Sunucu bir istekte en çok 1000 satır verir; 2.000 sayıyı geçen seriler bu yüzden sayfa sayfa okunur
+async function hepsi(sorgu, sira) {
+  const l = [];
+  for (let n = 0; ; n += 1000) {
+    const { data, error } = await sira.reduce((q, s) => q.order(s), sorgu()).range(n, n + 999);
+    if (error) throw error;
+    l.push(...data);
+    if (data.length < 1000) return l;
+  }
+}
+const cizgiOgeleri = id => Promise.all([
+  hepsi(() => sb.from('telegram_ogeleri').select(ADMIN ? '*' : TG_ACIK).eq('eser_id', id).eq('silindi', false), ['id']),
+  ADMIN ? hepsi(() => sb.from('telegram_kayitlari').select('oge_id,konu_id,mesaj_id,depolar(kimlik),telegram_ogeleri!inner(eser_id)').eq('telegram_ogeleri.eser_id', id), ['mesaj_id', 'depo_id']) : [],
+]);
+function cizgiDetay(e, k, ogeler, kayitlar) {
+  const bag = new Map();
+  for (const r of kayitlar) if (r.depolar?.kimlik && !V2_KONU.includes(r.depolar.kimlik.slice(4))) {
+    const l = bag.get(r.oge_id) || []; l.push(r); bag.set(r.oge_id, l);
+  }
+  const gizli = (t, yazi) => (bag.get(t.id) || []).map((r, i) => `<a class="gizli-dg" href="https://t.me/c/${r.depolar.kimlik.slice(4)}/${Number(r.konu_id)}/${Number(r.mesaj_id)}" target="_blank" rel="noopener">${i ? `Kopya ${i}` : yazi} ↗</a>`).join('');
+  const bolumler = new Map();
+  for (const t of ogeler) { const n = t.sezon_no || 0; if (!bolumler.has(n)) bolumler.set(n, []); bolumler.get(n).push(t); }
+  const sirali = [...bolumler].sort((a, b) => a[0] - b[0]);
+  const no = t => t.bolum_no ?? Infinity;
+  for (const [, l] of sirali) l.sort((a, b) => (no(a) == no(b) ? 0 : no(a) - no(b)) || (a.surum || '').localeCompare(b.surum || '', 'tr', { numeric: true }));
+  const satirlar = l => `<div class="pn kayit">${l.map(t => `<div class="fl"><span>${t.bolum_no != null ? `<b>${t.bolum_no}</b>` : ''}${esc(t.surum || (t.bolum_no == null ? 'Sayı numarası yok' : ''))}${ADMIN && t.dosya_adi ? `<small>${esc(t.dosya_adi)}</small>` : ''}</span><span>${t.boyut ? boyut(t.boyut) : ''}${gizli(t, 'GİZLİ')}</span></div>`).join('')}</div>`;
+  const tek = ogeler.length == 1, top = ogeler.reduce((t, x) => t + (x.boyut || 0), 0);
+  const ara = ad => `<button class="ara-bag" data-ara="${esc(ad)}" title="${esc(ad)} için ara">${esc(ad)}</button>`;
+  const yazar = k.yazar && k.yazar.split(', ').map(ara).join(', ');
+  const kunye = [['Yazar / çizer', yazar], ['Yayınevi', esc(k.yayinevi)], ['Yıl', esc(k.yil)], ['Sayı', tek ? '' : sayi(ogeler.length)], ['Bölüm', sirali.length > 1 ? sayi(sirali.length) : ''], ['Toplam boyut', top ? boyut(top) : '']].filter(r => r[1]);
+  const p = resim(e.poster_yolu);
+  return `<div class="kapak kitap"${p ? ` style="background-image:url('${esc(p)}')"` : ''}></div>
+    <div class="dd"><div>
+      <div class="dh"><div class="po">${posterHtml(e)}${rozetler([], e.telegramda)}</div>
+        <div><a class="geri" href="#/">← Geri</a><h2>${esc(e.baslik)}</h2>${yazar ? `<div class="kyz">${yazar}</div>` : ''}
+          <div><span class="tag">${esc(katAdi(e.kategori_id))}</span>${tek ? '' : `<span class="tag">${sayi(ogeler.length)} sayı</span>`}</div></div></div>
+      ${e.ozet ? `<div class="sh">Tanıtım</div><p class="ozet">${esc(e.ozet)}</p>` : ''}
+      <div class="sh">${tek ? 'Dosya' : `Sayılar (${sayi(ogeler.length)})`}</div>${tek && bag.size ? `<div class="baglar" style="margin-bottom:10px">${gizli(ogeler[0], "GİZLİ'de aç")}</div>` : ''}${v2Baglantilari(ogeler)}
+      ${tek ? `<div class="pn kayit"><div class="fl"><span>${esc((ADMIN && ogeler[0].dosya_adi) || ogeler[0].surum || e.baslik)}</span><span>${ogeler[0].boyut ? boyut(ogeler[0].boyut) : ''}</span></div></div>`
+        : sirali.length == 1 ? satirlar(sirali[0][1])
+        : sirali.map(([n, l], i) => `<details class="sea cizgi"${i ? '' : ' open'}><summary><b>${esc(n ? k.alt_seriler?.[n - 1] || `Bölüm ${n}` : 'Ana seri')}</b><span class="m">${sayi(l.length)} sayı</span></summary>${satirlar(l)}</details>`).join('')}
     </div>
     <div><div class="pn bilgi-kutu"><h3>Künye</h3>${kunye.map(r => `<div class="fl"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div></div></div>`;
 }
